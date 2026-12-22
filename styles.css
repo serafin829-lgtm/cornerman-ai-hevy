@@ -530,3 +530,162 @@ select:focus, input:focus { outline: 2px solid rgba(239, 68, 68, 0.45); border-c
   color: #fbbf24;
   white-space: nowrap;
 }
+
+
+/* Connected state, manual input badge, supersets, prominent push banner & accessible modal */
+.hero.is-live { grid-template-columns: 1fr; }
+.profile-switcher[hidden],
+#connectHevyBtn[hidden],
+#disconnectHevyBtn[hidden],
+.push-status[hidden] { display: none; }
+
+.btn:disabled {
+  opacity: 0.58;
+  cursor: not-allowed;
+  pointer-events: none;
+}
+
+.section-title-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 2px;
+}
+.manual-badge {
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: rgba(148, 163, 184, 0.14);
+  color: #cbd5e1;
+  border: 1px solid rgba(148, 163, 184, 0.3);
+}
+
+.ex-name-wrap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+.superset-badge {
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  padding: 2px 7px;
+  border-radius: 6px;
+  white-space: nowrap;
+}
+.superset-badge.ss-1 {
+  background: rgba(34, 197, 94, 0.16);
+  color: #4ade80;
+  border: 1px solid rgba(34, 197, 94, 0.38);
+}
+.superset-badge.ss-2 {
+  background: rgba(239, 68, 68, 0.16);
+  color: #fca5a5;
+  border: 1px solid rgba(239, 68, 68, 0.38);
+}
+.ex-card.in-superset-1,
+.confirm-ex-item.in-superset-1 { border-left: 3px solid #22c55e; }
+.ex-card.in-superset-2,
+.confirm-ex-item.in-superset-2 { border-left: 3px solid #ef4444; }
+
+/* Prominent inline status banner for routine writes */
+.push-status {
+  margin-bottom: 14px;
+  padding: 14px 16px;
+  border-radius: 12px;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 0.9rem;
+  line-height: 1.45;
+}
+.push-status-ok {
+  background: rgba(34, 197, 94, 0.14);
+  border: 1.5px solid rgba(34, 197, 94, 0.55);
+  color: #dcfce7;
+}
+.push-status-err {
+  background: rgba(239, 68, 68, 0.14);
+  border: 1.5px solid rgba(239, 68, 68, 0.55);
+  color: #fee2e2;
+}
+.push-status-body {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+.push-status-title {
+  font-weight: 800;
+  font-size: 0.96rem;
+}
+.push-status-msg {
+  font-size: 0.85rem;
+  opacity: 0.92;
+}
+.push-status-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  align-self: flex-start;
+  margin-top: 2px;
+  padding: 7px 12px;
+  border-radius: 8px;
+  background: #22c55e;
+  color: #052e16;
+  font-weight: 700;
+  font-size: 0.84rem;
+  text-decoration: none;
+}
+.push-status-link:hover { background: #4ade80; }
+.push-status-close {
+  flex-shrink: 0;
+}
+
+.footer-link {
+  color: var(--muted);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.footer-link:hover { color: var(--text); }
+
+/* Confirmation modal: show all exercises cleanly without inner scroll cutoff */
+.modal {
+  max-width: 580px;
+  width: min(94vw, 580px);
+}
+.modal-box {
+  max-height: 92dvh;
+  overflow-y: auto;
+}
+.confirm-ex-list {
+  max-height: none;
+  overflow-y: visible;
+  gap: 7px;
+  margin: 12px 0 14px;
+}
+.confirm-ex-item {
+  flex-wrap: wrap;
+  padding: 9px 11px;
+}
+@media (max-width: 480px) {
+  .modal-box { padding: 16px; }
+  .confirm-ex-item {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 4px;
+  }
+  .modal-actions {
+    flex-direction: column-reverse;
+    align-items: stretch;
+  }
+  .modal-actions .btn { width: 100%; }
+}

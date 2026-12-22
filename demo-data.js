@@ -281,7 +281,7 @@ export const FIGHTER_PROFILES = {
     workouts: [
       {
         id: "w-fw-01",
-        title: "CNS Primer — Speed & Snap",
+        title: "Speed & Snap Primer",
         start_time: "2026-12-20T11:00:00Z",
         end_time: "2026-12-20T11:40:00Z",
         exercises: [

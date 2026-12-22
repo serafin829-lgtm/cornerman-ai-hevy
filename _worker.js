@@ -1,3 +1,28 @@
+const PRIVACY_HTML = `<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Privacy Policy — CornerMan AI</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <main class="container main-grid" style="max-width:760px;">
+    <section class="card">
+      <div class="eyebrow">CORNERMAN AI · PRIVACY &amp; DATA HANDLING</div>
+      <h1>Privacy Policy</h1>
+      <p class="muted">Effective date: December 22, 2026</p>
+      <h2>What data CornerMan AI accesses</h2>
+      <p class="muted">When you connect your Hevy account via official Hevy OAuth 2.0, CornerMan AI requests four scopes: <code>read-workout</code>, <code>read-routine</code>, <code>modify-routine</code>, and <code>read-exercise</code>. It reads your last 10 workouts and your exercise templates so it can build valid routines for your account.</p>
+      <h2>How your data is stored</h2>
+      <p class="muted">CornerMan AI does not operate a server-side database of your workouts, routines, or tokens. Your OAuth access token is stored only in your browser's <code>sessionStorage</code> and is cleared when you click Disconnect or close the tab. The OAuth <code>client_secret</code> is stored only as an encrypted Cloudflare Pages environment secret and is never exposed to the browser.</p>
+      <h2>User control &amp; writes</h2>
+      <p class="muted">CornerMan AI never writes to your Hevy account without showing a full exercise preview and waiting for your explicit confirmation. We do not sell user data, share it with third parties, or use it to train AI models.</p>
+      <p style="margin-top:16px;"><a href="/" class="btn btn-secondary">Back to CornerMan AI</a></p>
+    </section>
+  </main>
+</body>
+</html>`;
 // CornerMan AI — Cloudflare Pages advanced-mode Worker (0 € free tier)
 // Secrets live ONLY in Cloudflare env (HEVY_CLIENT_SECRET as encrypted secret). Never in browser or Git.
 const API_BASE = "https://api.hevyapp.com";
@@ -54,6 +79,7 @@ export default {
       return json({ received: true });
     }
     if (p.startsWith("/api/")) return json({ error: "Not found" }, 404);
+    if (p === "/privacy" || p === "/privacy/") return new Response(PRIVACY_HTML, { status: 200, headers: { "Content-Type": "text/html; charset=utf-8", ...SEC } });
     if (p === "/oauth/callback" || p === "/oauth/callback/") {
       const r = await env.ASSETS.fetch(new Request(new URL("/", url), request));
       return new Response(r.body, { status: 200, headers: r.headers });

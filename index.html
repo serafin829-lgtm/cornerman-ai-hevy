@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>CornerMan AI — Boxing &amp; Strength Coach for Hevy</title>
-  <meta name="description" content="Built by an undefeated former pro boxer for the Hevy API. Analyze neuromuscular fatigue, guard push:pull balance, shoulder load, and generate periodized fight-camp routines." />
+  <meta name="description" content="Built with Serafín, a former professional boxer, for the Hevy API. Analyze recent gym workouts, guard push:pull balance, anterior shoulder load, and build periodized fight-camp routines." />
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23181f2e'/%3E%3Cpath d='M8 22L13 10L17.5 18.5L21 12L24.5 22' stroke='%23ef4444' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round' fill='none'/%3E%3Ccircle cx='24.5' cy='10' r='2.5' fill='%23f59e0b'/%3E%3C/svg%3E" />
   <link rel="stylesheet" href="/styles.css" />
 </head>
@@ -29,34 +29,38 @@
         <span id="modeBadge" class="badge badge-demo">DEMO MODE · EXAMPLE DATA</span>
         <button id="langToggle" class="btn btn-ghost" type="button" aria-label="Switch language">ES / EN</button>
         <button id="connectHevyBtn" class="btn btn-primary" type="button" data-i18n="connectHevy">Connect Hevy OAuth</button>
+        <button id="disconnectHevyBtn" class="btn btn-ghost" type="button" data-i18n="disconnectHevy" hidden>Disconnect</button>
       </div>
     </div>
   </header>
 
   <main class="container main-grid">
     <!-- Hero & Profile Switcher -->
-    <section class="hero card">
+    <section id="heroSection" class="hero card">
       <div class="hero-copy">
-        <div class="eyebrow" data-i18n="eyebrow">HEVY LABS · BEST NICHE SOLUTION</div>
-        <h1 data-i18n="heroTitle">Train like a fighter. Protect your guard, shoulders &amp; CNS.</h1>
+        <div class="eyebrow" data-i18n="eyebrow">BUILT FOR HEVY LABS 2026–27</div>
+        <h1 data-i18n="heroTitle">Train like a fighter. Protect your guard, shoulders &amp; freshness.</h1>
         <p class="muted" data-i18n="heroDesc">
-          Strength apps count tonnage. Boxers need snap, scapular durability, and zero sparring interference. CornerMan AI reads your Hevy workouts, exposes hidden combat imbalances, and builds periodized Hevy routines—with full transparency and user approval before every write.
+          Strength apps count tonnage. Boxers need snap, scapular durability, and zero sparring interference. CornerMan AI reads your last 10 Hevy workouts, flags guard push:pull and shoulder load imbalances, and builds periodized Hevy routines—with full preview and user confirmation before every write.
         </p>
       </div>
 
       <div id="demoNotice" class="demo-notice" role="note" data-i18n="demoBanner">Example data (Demo Mode): metrics and workouts below are sample fighter profiles. Connect your Hevy account to analyze your real workouts and resolve your live exercise templates.</div>
-      <div class="profile-switcher">
-        <label class="label-sm" data-i18n="selectDemo">Instant Interactive Demo Profile</label>
+      <div id="profileSwitcher" class="profile-switcher">
+        <label class="label-sm" data-i18n="selectDemo">Instant Interactive Demo Profile (Example Data)</label>
         <div class="profile-pills" id="profilePills" role="tablist" aria-label="Demo Fighter Profiles"></div>
       </div>
     </section>
 
-    <!-- Combat Context Controls (Real-time Recalculation) -->
+    <!-- Manual Boxing Context Controls (Real-time Recalculation) -->
     <section class="card controls-card">
       <div class="section-head">
         <div>
-          <h2 data-i18n="combatContextTitle">Combat Load Context (Last 7 Days)</h2>
-          <p class="muted small" data-i18n="combatContextSub">Adjust boxing workload to see real-time CNS readiness, shoulder stress &amp; routine adaptation.</p>
+          <div class="section-title-row">
+            <h2 data-i18n="combatContextTitle">Manual Boxing Context (Optional)</h2>
+            <span id="manualInputBadge" class="manual-badge" data-i18n="manualInputBadge">MANUAL INPUT · NOT FROM HEVY</span>
+          </div>
+          <p class="muted small" data-i18n="combatContextSub">Hevy does not track sparring or bag work. Adjust these optional manual inputs to combine your boxing workload with your last 10 Hevy workouts.</p>
         </div>
         <span id="fighterMeta" class="meta-pill"></span>
       </div>
@@ -64,28 +68,28 @@
       <div class="sliders-grid">
         <div class="slider-item">
           <div class="slider-top">
-            <span data-i18n="sparringRounds">Sparring Rounds (7d)</span>
+            <span data-i18n="sparringRounds">Sparring Rounds (manual, 7d)</span>
             <strong id="valSparring" class="tabular">18 rds</strong>
           </div>
           <input id="inputSparring" type="range" min="0" max="30" step="1" value="18" />
         </div>
         <div class="slider-item">
           <div class="slider-top">
-            <span data-i18n="heavyBag">Heavy Bag / Mitts (7d)</span>
+            <span data-i18n="heavyBag">Heavy Bag / Mitts (manual, 7d)</span>
             <strong id="valBag" class="tabular">95 min</strong>
           </div>
           <input id="inputBag" type="range" min="0" max="180" step="5" value="95" />
         </div>
         <div class="slider-item">
           <div class="slider-top">
-            <span data-i18n="nextSparring">Next Live Sparring</span>
+            <span data-i18n="nextSparring">Next Live Sparring (manual)</span>
             <strong id="valNextSpar" class="tabular">22 h</strong>
           </div>
           <input id="inputNextSpar" type="range" min="6" max="96" step="2" value="22" />
         </div>
         <div class="slider-item">
           <div class="slider-top">
-            <span data-i18n="daysToFight">Days to Fight / Peak</span>
+            <span data-i18n="daysToFight">Days to Fight / Peak (manual)</span>
             <strong id="valDaysFight" class="tabular">14 d</strong>
           </div>
           <input id="inputDaysFight" type="range" min="2" max="90" step="1" value="14" />
@@ -96,7 +100,7 @@
     <!-- Telemetry Dashboard -->
     <section class="telemetry-grid">
       <article class="card gauge-card">
-        <div class="kpi-label" data-i18n="cnsReadiness">Neuromuscular Readiness</div>
+        <div class="kpi-label" data-i18n="cnsReadiness">Estimated Freshness Score</div>
         <div class="gauge-wrap">
           <svg viewBox="0 0 140 140" class="gauge-svg" aria-hidden="true">
             <circle cx="70" cy="70" r="56" class="gauge-track" />
@@ -140,7 +144,7 @@
           <div class="section-head">
             <div>
               <h2 data-i18n="coachReasoning">CornerMan Reasoning &amp; Decisions</h2>
-              <p class="muted small" data-i18n="coachReasoningSub">Transparent combat S&amp;C diagnostics derived directly from Hevy sets, RPE &amp; boxing load.</p>
+              <p class="muted small" data-i18n="coachReasoningSub">Transparent combat S&amp;C diagnostics derived directly from your last 10 Hevy workouts, RPE &amp; manual boxing context.</p>
             </div>
           </div>
           <div id="insightsList" class="insights-list"></div>
@@ -156,7 +160,7 @@
         <section class="card">
           <div class="section-head">
             <div>
-              <h2 data-i18n="recentWorkouts">Synced Hevy Workouts (Recent)</h2>
+              <h2 data-i18n="recentWorkouts">Recent Hevy Workouts (Last 10)</h2>
               <p class="muted small" id="workoutTotals">--</p>
             </div>
           </div>
@@ -180,7 +184,7 @@
               <option value="auto" data-i18n="phaseAuto">Auto-Recommended by CornerMan</option>
               <option value="base_strength" data-i18n="phaseBase">Off-Camp Base Strength &amp; Torque</option>
               <option value="fight_camp_power" data-i18n="phaseCamp">Fight Camp Power &amp; Guard Armor</option>
-              <option value="sparring_week" data-i18n="phaseSpar">Sparring-Safe Neural Primer</option>
+              <option value="sparring_week" data-i18n="phaseSpar">Sparring-Safe Low-Fatigue Primer</option>
               <option value="fight_week_taper" data-i18n="phaseTaper">Fight Week Speed Taper</option>
             </select>
           </label>
@@ -198,6 +202,9 @@
         <div id="routineHeader" class="routine-banner"></div>
         <div id="routineExercises" class="routine-exercises"></div>
 
+        <!-- Prominent, accessible routine write status banner -->
+        <div id="pushStatusBanner" class="push-status" role="status" aria-live="polite" hidden></div>
+
         <div class="routine-actions">
           <button id="pushHevyBtn" class="btn btn-primary" type="button" data-i18n="pushToHevy">Preview &amp; Push to Hevy</button>
           <button id="copyJsonBtn" class="btn btn-secondary" type="button" data-i18n="copyJson">Copy Hevy API JSON</button>
@@ -213,7 +220,7 @@
   </main>
 
   <footer class="footer container">
-    <span>CornerMan AI · Hevy Labs 2026–2027 · Zero secrets in browser · 100% user-controlled writes</span>
+    <span>CornerMan AI · Hevy Labs 2026–2027 · Zero secrets in browser · <a href="/privacy" class="footer-link">Privacy</a></span>
     <span id="toastRegion" class="toast" role="status" aria-live="polite"></span>
   </footer>
 

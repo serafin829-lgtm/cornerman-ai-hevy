@@ -4,6 +4,7 @@ import {
   loadOAuthConfig,
   buildAuthorizeUrl,
   getStoredSession,
+  clearSession,
   handleOAuthCallback,
   fetchLiveWorkouts,
   fetchLiveExerciseTemplates,
@@ -21,39 +22,42 @@ const I18N = {
   en: {
     brandSub: "Boxing & Strength Coach · Hevy API",
     connectHevy: "Connect Hevy OAuth",
-    eyebrow: "HEVY LABS · BEST NICHE SOLUTION",
-    heroTitle: "Train like a fighter. Protect your guard, shoulders & CNS.",
-    heroDesc: "Strength apps count tonnage. Boxers need snap, scapular durability, and zero sparring interference. CornerMan AI reads your Hevy workouts, exposes hidden combat imbalances, and builds periodized Hevy routines—with full transparency and user approval before every write.",
+    disconnectHevy: "Disconnect",
+    eyebrow: "BUILT FOR HEVY LABS 2026–27",
+    heroTitle: "Train like a fighter. Protect your guard, shoulders & freshness.",
+    heroDesc: "Strength apps count tonnage. Boxers need snap, scapular durability, and zero sparring interference. CornerMan AI reads your last 10 Hevy workouts, flags guard push:pull and shoulder load imbalances, and builds periodized Hevy routines—with full preview and user confirmation before every write.",
     demoBanner: "Example data (Demo Mode): metrics and workouts below are sample fighter profiles. Connect your Hevy account to analyze your real workouts and resolve your live exercise templates.",
     selectDemo: "Instant Interactive Demo Profile (Example Data)",
-    combatContextTitle: "Combat Load Context (Last 7 Days)",
-    combatContextSub: "Adjust boxing workload to see real-time CNS readiness, shoulder stress & routine adaptation.",
-    sparringRounds: "Sparring Rounds (7d)",
-    heavyBag: "Heavy Bag / Mitts (7d)",
-    nextSparring: "Next Live Sparring",
-    daysToFight: "Days to Fight / Peak",
-    cnsReadiness: "Neuromuscular Readiness",
+    combatContextTitle: "Manual Boxing Context (Optional)",
+    manualInputBadge: "MANUAL INPUT · NOT FROM HEVY",
+    combatContextSub: "Hevy does not track sparring or bag work. Adjust these optional manual inputs to combine your boxing workload with your last 10 Hevy workouts.",
+    sparringRounds: "Sparring Rounds (manual, 7d)",
+    heavyBag: "Heavy Bag / Mitts (manual, 7d)",
+    nextSparring: "Next Live Sparring (manual)",
+    daysToFight: "Days to Fight / Peak (manual)",
+    cnsReadiness: "Estimated Freshness Score",
     guardBalance: "Push : Pull Guard Ratio",
     shoulderLoad: "Anterior Shoulder & Rotator Load",
     corePosterior: "Rotational Core & Posterior Chain",
     coachReasoning: "CornerMan Reasoning & Decisions",
-    coachReasoningSub: "Transparent combat S&C diagnostics derived directly from Hevy sets, RPE & boxing load.",
+    coachReasoningSub: "Transparent combat S&C diagnostics derived directly from your last 10 Hevy workouts, RPE & manual boxing context.",
     honestTitle: "What Hevy data cannot see (you stay in control):",
     honestDesc: "API logs do not measure sleep debt, weight-cut dehydration, or head impact from sparring. Always override intensity downward if you feel dizzy, under-recovered, or joint-sharp pain.",
-    recentWorkouts: "Synced Hevy Workouts (Recent)",
+    recentWorkouts: "Recent Hevy Workouts (Last 10)",
     routineBuilder: "Periodized Fight-Camp Routine Builder",
     routineBuilderSub: "Adapts to your fatigue & guard imbalances when workouts exist, or generates a general phase template. Formats Hevy API v1 POST /v1/routines JSON with real exercise_template_id values from your connected account.",
     campPhase: "Training Phase",
     phaseAuto: "Auto-Recommended by CornerMan",
     phaseBase: "Off-Camp Base Strength & Torque",
     phaseCamp: "Fight Camp Power & Guard Armor",
-    phaseSpar: "Sparring-Safe Neural Primer",
+    phaseSpar: "Sparring-Safe Low-Fatigue Primer",
     phaseTaper: "Fight Week Speed Taper",
     equipment: "Equipment Access",
     eqFull: "Full Strength Gym",
     eqBoxing: "Boxing Club (DBs + Med Ball + Bands)",
     eqHome: "Home / Travel (Bands + Bodyweight)",
     pushToHevy: "Preview & Push to Hevy",
+    pushSaving: "Saving to Hevy...",
     copyJson: "Copy Hevy API JSON",
     downloadJson: "Download JSON",
     inspectPayload: "Inspect live POST /v1/routines payload (OpenAPI 3.0.0)",
@@ -69,39 +73,42 @@ const I18N = {
   es: {
     brandSub: "Entrenador de Boxeo y Fuerza · Hevy API",
     connectHevy: "Conectar Hevy OAuth",
-    eyebrow: "HEVY LABS · MEJOR SOLUCIÓN DE NICHO",
-    heroTitle: "Entrena como un boxeador. Blinda tu guardia, hombros y SNC.",
-    heroDesc: "Las apps de fuerza solo suman kilos. Un boxeador necesita chispa, estabilidad escapular y cero interferencia con el sparring. CornerMan AI lee tus entrenos de Hevy, detecta desequilibrios de combate y crea rutinas periodizadas con transparencia total y confirmación antes de escribir.",
+    disconnectHevy: "Desconectar",
+    eyebrow: "CREADO PARA HEVY LABS 2026–27",
+    heroTitle: "Entrena como un boxeador. Blinda tu guardia, hombros y frescura.",
+    heroDesc: "Las apps de fuerza solo suman kilos. Un boxeador necesita chispa, estabilidad escapular y cero interferencia con el sparring. CornerMan AI lee tus últimos 10 entrenos de Hevy, detecta desequilibrios de guardia y hombro y crea rutinas periodizadas con vista previa y confirmación antes de escribir.",
     demoBanner: "Datos de ejemplo (Modo Demo): las métricas y entrenamientos mostrados pertenecen a perfiles de muestra. Conecta tu cuenta de Hevy para analizar tus entrenamientos reales y resolver tus ejercicios reales.",
     selectDemo: "Perfil Demo Interactivo (Datos de Ejemplo)",
-    combatContextTitle: "Contexto de Carga de Boxeo (Últimos 7 días)",
-    combatContextSub: "Ajusta la carga de ring para recalcular en vivo tu preparación neural, sobrecarga de hombro y rutina.",
-    sparringRounds: "Asaltos de Sparring (7d)",
-    heavyBag: "Saco Pesado / Manoplas (7d)",
-    nextSparring: "Próximo Sparring Real",
-    daysToFight: "Días para Pelea / Pico",
-    cnsReadiness: "Preparación Neuromuscular",
+    combatContextTitle: "Contexto Manual de Boxeo (Opcional)",
+    manualInputBadge: "ENTRADA MANUAL · NO VIENE DE HEVY",
+    combatContextSub: "Hevy no registra asaltos de sparring ni saco. Ajusta estos valores manuales opcionales para combinarlos con tus últimos 10 entrenamientos de Hevy.",
+    sparringRounds: "Asaltos de Sparring (manual, 7d)",
+    heavyBag: "Saco Pesado / Manoplas (manual, 7d)",
+    nextSparring: "Próximo Sparring Real (manual)",
+    daysToFight: "Días para Pelea / Pico (manual)",
+    cnsReadiness: "Índice de Frescura Estimado",
     guardBalance: "Ratio Empuje : Tracción (Guardia)",
     shoulderLoad: "Carga Deltoides Anterior y Manguito",
     corePosterior: "Core Rotacional y Cadena Posterior",
     coachReasoning: "Razonamiento y Decisiones de CornerMan",
-    coachReasoningSub: "Diagnóstico transparente de fuerza para combate basado en series, RPE de Hevy y carga de boxeo.",
+    coachReasoningSub: "Diagnóstico transparente de fuerza para combate basado en tus últimos 10 entrenos de Hevy, RPE y contexto manual de boxeo.",
     honestTitle: "Lo que los datos de Hevy no ven (tú mandas siempre):",
     honestDesc: "La API no mide deuda de sueño, deshidratación por corte de peso ni impactos en sparring. Baja la intensidad si notas mareo, falta de descanso o dolor articular agudo.",
-    recentWorkouts: "Entrenamientos Recientes de Hevy",
+    recentWorkouts: "Entrenamientos Recientes de Hevy (Últimos 10)",
     routineBuilder: "Generador de Rutina Periodizada de Campamento",
     routineBuilderSub: "Se adapta a tu fatiga y desequilibrios si hay entrenamientos, o genera una plantilla general de la fase. Formatea el JSON Hevy API v1 POST /v1/routines con exercise_template_id reales de tu cuenta.",
     campPhase: "Fase de Campamento",
     phaseAuto: "Auto-Recomendada por CornerMan",
     phaseBase: "Fuera de Campamento · Fuerza y Par de Giro",
     phaseCamp: "Campamento · Potencia y Blindaje de Guardia",
-    phaseSpar: "Semana de Sparring · Activación Neural",
+    phaseSpar: "Semana de Sparring · Activación Baja Fatiga",
     phaseTaper: "Semana de Pelea · Pico de Velocidad",
     equipment: "Material Disponible",
     eqFull: "Gimnasio Completo de Fuerza",
     eqBoxing: "Club de Boxeo (Mancuernas + Balón Med + Gomas)",
     eqHome: "Casa / Viaje (Bandas + Peso Corporal)",
     pushToHevy: "Revisar y Enviar a Hevy",
+    pushSaving: "Guardando en Hevy...",
     copyJson: "Copiar JSON Hevy API",
     downloadJson: "Descargar JSON",
     inspectPayload: "Inspeccionar payload POST /v1/routines (OpenAPI 3.0.0)",
@@ -134,6 +141,7 @@ const state = {
   lastAnalysis: null,
   lastRoutine: null,
   liveSession: null,
+  isPushingRoutine: false,
 };
 
 const $ = (id) => document.getElementById(id);
@@ -143,6 +151,58 @@ function showToast(msg) {
   el.textContent = msg;
   clearTimeout(showToast._t);
   showToast._t = setTimeout(() => { el.textContent = ""; }, 4500);
+}
+
+function clearPushStatus() {
+  const banner = $("pushStatusBanner");
+  if (!banner) return;
+  banner.hidden = true;
+  banner.innerHTML = "";
+  banner.className = "push-status";
+}
+
+function showPushStatus({ type, title, message, showHevyLink = false }) {
+  const banner = $("pushStatusBanner");
+  if (!banner) return;
+  const isOk = type === "ok";
+  banner.className = "push-status " + (isOk ? "push-status-ok" : "push-status-err");
+  banner.setAttribute("role", isOk ? "status" : "alert");
+  banner.setAttribute("aria-live", isOk ? "polite" : "assertive");
+  banner.innerHTML = "";
+
+  const body = document.createElement("div");
+  body.className = "push-status-body";
+
+  const titleEl = document.createElement("div");
+  titleEl.className = "push-status-title";
+  titleEl.textContent = title;
+  body.appendChild(titleEl);
+
+  const msgEl = document.createElement("div");
+  msgEl.className = "push-status-msg";
+  msgEl.textContent = message;
+  body.appendChild(msgEl);
+
+  if (showHevyLink) {
+    const link = document.createElement("a");
+    link.className = "push-status-link";
+    link.href = "https://hevy.com/routines";
+    link.target = "_blank";
+    link.rel = "noopener noreferrer";
+    link.textContent = state.lang === "es" ? "Abrir en Rutinas de Hevy ↗" : "Open in Hevy Routines ↗";
+    body.appendChild(link);
+  }
+
+  const closeBtn = document.createElement("button");
+  closeBtn.type = "button";
+  closeBtn.className = "btn btn-ghost btn-sm push-status-close";
+  closeBtn.setAttribute("aria-label", state.lang === "es" ? "Cerrar aviso" : "Dismiss notice");
+  closeBtn.textContent = "✕";
+  closeBtn.addEventListener("click", clearPushStatus);
+
+  banner.append(body, closeBtn);
+  banner.hidden = false;
+  banner.scrollIntoView({ behavior: "smooth", block: "nearest" });
 }
 
 function formatExercisePrescription(ex) {
@@ -155,6 +215,14 @@ function formatExercisePrescription(ex) {
   return `${repText}${wtText} · ${ex.rest_seconds}s`;
 }
 
+function createSupersetBadge(supersetId) {
+  if (supersetId == null) return null;
+  const badge = document.createElement("span");
+  badge.className = "superset-badge ss-" + supersetId;
+  badge.textContent = "Superset " + supersetId;
+  return badge;
+}
+
 function applyTranslations() {
   const dict = I18N[state.lang];
   document.documentElement.lang = state.lang;
@@ -163,6 +231,9 @@ function applyTranslations() {
     if (dict[key]) el.textContent = dict[key];
   }
   $("langToggle").textContent = state.lang === "en" ? "Español" : "English";
+  if (state.isPushingRoutine) {
+    $("pushHevyBtn").textContent = dict.pushSaving;
+  }
 }
 
 function renderProfilePills() {
@@ -205,17 +276,37 @@ function renderAll() {
   applyTranslations();
   renderProfilePills();
 
-  // Badge & Demo Banner
+  // Topbar & Hero connected vs demo state
   const badge = $("modeBadge");
   const demoNotice = $("demoNotice");
-  if (state.mode === "live" && state.liveSession) {
+  const profileSwitcher = $("profileSwitcher");
+  const heroSection = $("heroSection");
+  const connectBtn = $("connectHevyBtn");
+  const disconnectBtn = $("disconnectHevyBtn");
+  const isLive = state.mode === "live" && Boolean(state.liveSession);
+
+  if (isLive) {
+    const uname = state.liveSession.username || "athlete";
     badge.className = "badge badge-live";
-    badge.textContent = "HEVY LIVE · @" + (state.liveSession.username || "athlete");
+    badge.textContent = (state.lang === "es" ? "CONECTADO · @" : "CONNECTED · @") + uname;
     if (demoNotice) demoNotice.hidden = true;
+    if (profileSwitcher) profileSwitcher.hidden = true;
+    if (heroSection) heroSection.classList.add("is-live");
+    if (connectBtn) connectBtn.hidden = true;
+    if (disconnectBtn) {
+      disconnectBtn.hidden = false;
+      disconnectBtn.title = state.lang === "es"
+        ? "Cierra la sesión local de Hevy en este navegador"
+        : "Clears your local Hevy session from this browser";
+    }
   } else {
     badge.className = "badge badge-demo";
     badge.textContent = state.lang === "es" ? "MODO DEMO · DATOS DE EJEMPLO" : "DEMO MODE · EXAMPLE DATA";
     if (demoNotice) demoNotice.hidden = false;
+    if (profileSwitcher) profileSwitcher.hidden = false;
+    if (heroSection) heroSection.classList.remove("is-live");
+    if (connectBtn) connectBtn.hidden = false;
+    if (disconnectBtn) disconnectBtn.hidden = true;
   }
 
   // Slider labels
@@ -225,7 +316,7 @@ function renderAll() {
   $("valDaysFight").textContent = state.context.daysToFight + " d";
 
   const profile = FIGHTER_PROFILES[state.profileId];
-  $("fighterMeta").textContent = state.mode === "live"
+  $("fighterMeta").textContent = isLive
     ? (state.lang === "es"
         ? `Cuenta Hevy conectada · ${state.exerciseTemplates.length} ejercicios cargados`
         : `Connected Hevy Account · ${state.exerciseTemplates.length} templates loaded`)
@@ -243,7 +334,6 @@ function renderAll() {
   const cBar = $("coreBar");
 
   if (!analysis.hasEnoughData) {
-    // Do NOT show calculated metrics when there are 0 logged work sets
     arc.style.strokeDashoffset = String(circumference);
     arc.style.stroke = "#64748b";
     $("readinessValue").textContent = "—";
@@ -271,7 +361,7 @@ function renderAll() {
       ? "Sin entrenos suficientes en Hevy para calcular la cobertura."
       : "Not enough Hevy workouts to calculate coverage.";
   } else {
-    // 1. Readiness Ring Gauge
+    // 1. Estimated Freshness Ring Gauge
     const offset = circumference - (analysis.readinessScore / 100) * circumference;
     arc.style.strokeDashoffset = String(offset);
     arc.style.stroke = analysis.readinessScore >= 72 ? "#22c55e" : analysis.readinessScore >= 52 ? "#f59e0b" : "#ef4444";
@@ -279,13 +369,13 @@ function renderAll() {
 
     if (analysis.readinessScore >= 72) {
       rTag.className = "status-pill status-ok";
-      rTag.textContent = state.lang === "es" ? "Óptimo · Listo para potencia" : "Prime · Ready for Power";
+      rTag.textContent = state.lang === "es" ? "Óptimo · Listo para potencia" : "Fresh · Ready for Power";
     } else if (analysis.readinessScore >= 52) {
       rTag.className = "status-pill status-warn";
       rTag.textContent = state.lang === "es" ? "Fatiga media · Ajustar volumen" : "Moderate Fatigue · Cap RPE";
     } else {
       rTag.className = "status-pill status-crit";
-      rTag.textContent = state.lang === "es" ? "SNC fatigado · Priorizar descarga" : "CNS Taxed · Deload / Neural Only";
+      rTag.textContent = state.lang === "es" ? "Fatiga alta · Priorizar descarga" : "High Fatigue · Deload / Low-Volume";
     }
 
     // 2. Push:Pull Guard Ratio
@@ -382,7 +472,7 @@ function renderAll() {
     phase: state.phase === "auto" ? undefined : state.phase,
     equipment: state.equipment,
     lang: state.lang,
-    templates: state.mode === "live" ? state.exerciseTemplates : [],
+    templates: isLive ? state.exerciseTemplates : [],
   });
   state.lastRoutine = routine;
 
@@ -410,16 +500,21 @@ function renderAll() {
   for (const ex of routine.exercises) {
     const noteText = ex.pinned_notes?.[0]?.content || "";
     const card = document.createElement("div");
-    card.className = "ex-card";
+    card.className = "ex-card" + (ex.superset_id != null ? " in-superset-" + ex.superset_id : "");
     const top = document.createElement("div");
     top.className = "ex-top";
+    const nameWrap = document.createElement("div");
+    nameWrap.className = "ex-name-wrap";
     const nameEl = document.createElement("span");
     nameEl.className = "ex-name";
     nameEl.textContent = ex._display_title;
+    nameWrap.appendChild(nameEl);
+    const ssBadge = createSupersetBadge(ex.superset_id);
+    if (ssBadge) nameWrap.appendChild(ssBadge);
     const setsEl = document.createElement("span");
     setsEl.className = "ex-sets";
     setsEl.textContent = formatExercisePrescription(ex);
-    top.append(nameEl, setsEl);
+    top.append(nameWrap, setsEl);
     const noteEl = document.createElement("p");
     noteEl.className = "ex-note";
     noteEl.textContent = noteText;
@@ -478,7 +573,7 @@ $("downloadJsonBtn").addEventListener("click", () => {
   showToast(state.lang === "es" ? "Rutina descargada en formato Hevy API v1." : "Routine downloaded in Hevy API v1 format.");
 });
 
-// OAuth Modal
+// OAuth Modal & Disconnect
 const oauthModal = $("oauthModal");
 function fillOauthModal() {
   const cfg = loadOAuthConfig();
@@ -488,6 +583,17 @@ function fillOauthModal() {
 fillOauthModal();
 $("connectHevyBtn").addEventListener("click", () => {
   window.location.href = buildAuthorizeUrl(loadOAuthConfig());
+});
+$("disconnectHevyBtn").addEventListener("click", () => {
+  clearSession();
+  state.liveSession = null;
+  state.exerciseTemplates = [];
+  state.templatesLoaded = false;
+  clearPushStatus();
+  selectDemoProfile("fight_camp");
+  showToast(state.lang === "es"
+    ? "Sesión local de Hevy cerrada. Has vuelto al Modo Demo."
+    : "Local Hevy session cleared. Switched back to Demo Mode.");
 });
 $("closeOauthModal").addEventListener("click", () => oauthModal.close());
 $("stayDemoBtn").addEventListener("click", () => oauthModal.close());
@@ -505,7 +611,7 @@ $("oauthForm").addEventListener("submit", (e) => {
 // Confirm Push Modal (Human-in-the-loop before any write)
 const confirmModal = $("confirmPushModal");
 $("pushHevyBtn").addEventListener("click", () => {
-  if (!state.lastRoutine) return;
+  if (state.isPushingRoutine || !state.lastRoutine) return;
   const exCount = state.lastRoutine.exercises.length;
   $("confirmSummary").textContent = state.mode === "live"
     ? (state.lang === "es"
@@ -519,28 +625,44 @@ $("pushHevyBtn").addEventListener("click", () => {
   list.innerHTML = "";
   for (const ex of state.lastRoutine.exercises) {
     const li = document.createElement("li");
-    li.className = "confirm-ex-item";
+    li.className = "confirm-ex-item" + (ex.superset_id != null ? " in-superset-" + ex.superset_id : "");
+    const nameWrap = document.createElement("div");
+    nameWrap.className = "ex-name-wrap";
     const nameSpan = document.createElement("span");
     nameSpan.className = "confirm-ex-name";
     nameSpan.textContent = ex._display_title;
+    nameWrap.appendChild(nameSpan);
+    const ssBadge = createSupersetBadge(ex.superset_id);
+    if (ssBadge) nameWrap.appendChild(ssBadge);
     const setsSpan = document.createElement("span");
     setsSpan.className = "confirm-ex-sets";
     setsSpan.textContent = formatExercisePrescription(ex);
-    li.append(nameSpan, setsSpan);
+    li.append(nameWrap, setsSpan);
     list.appendChild(li);
   }
 
+  $("confirmPushExecute").disabled = false;
   confirmModal.showModal();
 });
 $("closeConfirmModal").addEventListener("click", () => confirmModal.close());
 $("cancelPushBtn").addEventListener("click", () => confirmModal.close());
 
 $("confirmPushExecute").addEventListener("click", async () => {
-  confirmModal.close();
+  if (state.isPushingRoutine) return;
   if (state.mode !== "live" || !state.liveSession) {
+    confirmModal.close();
     oauthModal.showModal();
     return;
   }
+
+  state.isPushingRoutine = true;
+  const confirmBtn = $("confirmPushExecute");
+  const pushBtn = $("pushHevyBtn");
+  confirmBtn.disabled = true;
+  pushBtn.disabled = true;
+  pushBtn.textContent = I18N[state.lang].pushSaving;
+  confirmModal.close();
+
   try {
     if (!state.templatesLoaded || state.lastRoutine.hasUnresolvedTemplates) {
       state.exerciseTemplates = await fetchLiveExerciseTemplates(state.liveSession);
@@ -548,15 +670,36 @@ $("confirmPushExecute").addEventListener("click", async () => {
       renderAll();
     }
     if (state.lastRoutine.hasUnresolvedTemplates) {
-      showToast(state.lang === "es"
-        ? "No se pudieron resolver todos los ejercicios en tu catálogo de Hevy. Inténtalo de nuevo."
-        : "Could not resolve all exercise templates from your Hevy catalog. Please retry.");
+      showPushStatus({
+        type: "err",
+        title: state.lang === "es" ? "No se pudo guardar la rutina" : "Could not save routine",
+        message: state.lang === "es"
+          ? "No se pudieron resolver todos los ejercicios en tu catálogo de Hevy. Inténtalo de nuevo."
+          : "Could not resolve all exercise templates from your Hevy catalog. Please retry.",
+      });
       return;
     }
+    const savedTitle = state.lastRoutine.title;
     await pushRoutineToHevy(state.lastRoutine.hevyApiPayload, state.liveSession);
-    showToast(state.lang === "es" ? "¡Rutina creada en tu cuenta de Hevy!" : "Routine created in your Hevy account!");
+    showPushStatus({
+      type: "ok",
+      title: state.lang === "es" ? "¡Rutina guardada en Hevy!" : "Routine saved to Hevy!",
+      message: state.lang === "es"
+        ? `"${savedTitle}" ya está disponible en tus rutinas de Hevy.`
+        : `"${savedTitle}" is now live in your Hevy routines.`,
+      showHevyLink: true,
+    });
   } catch (err) {
-    showToast("Hevy API error: " + err.message);
+    showPushStatus({
+      type: "err",
+      title: state.lang === "es" ? "Error al guardar en Hevy" : "Hevy API write failed",
+      message: err.message || "Unknown error",
+    });
+  } finally {
+    state.isPushingRoutine = false;
+    confirmBtn.disabled = false;
+    pushBtn.disabled = false;
+    pushBtn.textContent = I18N[state.lang].pushToHevy;
   }
 });
 
