@@ -2,13 +2,20 @@ import { FIGHTER_PROFILES } from "./demo-data.js";
 import { analyzeFighterData, generatePeriodizedRoutine } from "./engine.js";
 import {
   loadOAuthConfig,
-  saveOAuthConfig,
   buildAuthorizeUrl,
   getStoredSession,
   handleOAuthCallback,
   fetchLiveWorkouts,
+  fetchLiveExerciseTemplates,
   pushRoutineToHevy,
 } from "./oauth.js";
+
+const LIVE_DEFAULT_CONTEXT = {
+  sparringRounds7d: 0,
+  heavyBagMinutes7d: 0,
+  nextSparringHours: 48,
+  daysToFight: 28,
+};
 
 const I18N = {
   en: {
@@ -17,7 +24,8 @@ const I18N = {
     eyebrow: "HEVY LABS · BEST NICHE SOLUTION",
     heroTitle: "Train like a fighter. Protect your guard, shoulders & CNS.",
     heroDesc: "Strength apps count tonnage. Boxers need snap, scapular durability, and zero sparring interference. CornerMan AI reads your Hevy workouts, exposes hidden combat imbalances, and builds periodized Hevy routines—with full transparency and user approval before every write.",
-    selectDemo: "Instant Interactive Demo Profile",
+    demoBanner: "Example data (Demo Mode): metrics and workouts below are sample fighter profiles. Connect your Hevy account to analyze your real workouts and resolve your live exercise templates.",
+    selectDemo: "Instant Interactive Demo Profile (Example Data)",
     combatContextTitle: "Combat Load Context (Last 7 Days)",
     combatContextSub: "Adjust boxing workload to see real-time CNS readiness, shoulder stress & routine adaptation.",
     sparringRounds: "Sparring Rounds (7d)",
@@ -32,9 +40,9 @@ const I18N = {
     coachReasoningSub: "Transparent combat S&C diagnostics derived directly from Hevy sets, RPE & boxing load.",
     honestTitle: "What Hevy data cannot see (you stay in control):",
     honestDesc: "API logs do not measure sleep debt, weight-cut dehydration, or head impact from sparring. Always override intensity downward if you feel dizzy, under-recovered, or joint-sharp pain.",
-    recentWorkouts: "Synced Hevy Workouts (7d)",
+    recentWorkouts: "Synced Hevy Workouts (Recent)",
     routineBuilder: "Periodized Fight-Camp Routine Builder",
-    routineBuilderSub: "Auto-adapts to your fatigue & guard imbalances. Exports strict Hevy API v1 POST /v1/routines JSON.",
+    routineBuilderSub: "Adapts to your fatigue & guard imbalances when workouts exist, or generates a general phase template. Formats Hevy API v1 POST /v1/routines JSON with real exercise_template_id values from your connected account.",
     campPhase: "Training Phase",
     phaseAuto: "Auto-Recommended by CornerMan",
     phaseBase: "Off-Camp Base Strength & Torque",
@@ -50,7 +58,7 @@ const I18N = {
     downloadJson: "Download JSON",
     inspectPayload: "Inspect live POST /v1/routines payload (OpenAPI 3.0.0)",
     oauthTitle: "Connect Hevy Account (OAuth 2.0)",
-    oauthDesc: "Uses official Hevy OAuth 2.0 (hevy.com/oauth/authorize). Your client_secret stays strictly on the Cloudflare Worker backend—never in this browser.",
+    oauthDesc: "Uses official Hevy OAuth 2.0 (hevy.com/oauth/authorize). Your client_secret stays on the Cloudflare Worker backend—never in this browser.",
     oauthScopes: "Requested Minimum Scopes",
     oauthStart: "Authorize with Hevy",
     stayDemo: "Continue in Demo Mode",
@@ -64,7 +72,8 @@ const I18N = {
     eyebrow: "HEVY LABS · MEJOR SOLUCIÓN DE NICHO",
     heroTitle: "Entrena como un boxeador. Blinda tu guardia, hombros y SNC.",
     heroDesc: "Las apps de fuerza solo suman kilos. Un boxeador necesita chispa, estabilidad escapular y cero interferencia con el sparring. CornerMan AI lee tus entrenos de Hevy, detecta desequilibrios de combate y crea rutinas periodizadas con transparencia total y confirmación antes de escribir.",
-    selectDemo: "Perfil Demo Interactivo Inmediato",
+    demoBanner: "Datos de ejemplo (Modo Demo): las métricas y entrenamientos mostrados pertenecen a perfiles de muestra. Conecta tu cuenta de Hevy para analizar tus entrenamientos reales y resolver tus ejercicios reales.",
+    selectDemo: "Perfil Demo Interactivo (Datos de Ejemplo)",
     combatContextTitle: "Contexto de Carga de Boxeo (Últimos 7 días)",
     combatContextSub: "Ajusta la carga de ring para recalcular en vivo tu preparación neural, sobrecarga de hombro y rutina.",
     sparringRounds: "Asaltos de Sparring (7d)",
@@ -79,9 +88,9 @@ const I18N = {
     coachReasoningSub: "Diagnóstico transparente de fuerza para combate basado en series, RPE de Hevy y carga de boxeo.",
     honestTitle: "Lo que los datos de Hevy no ven (tú mandas siempre):",
     honestDesc: "La API no mide deuda de sueño, deshidratación por corte de peso ni impactos en sparring. Baja la intensidad si notas mareo, falta de descanso o dolor articular agudo.",
-    recentWorkouts: "Entrenamientos Sincronizados de Hevy (7d)",
+    recentWorkouts: "Entrenamientos Recientes de Hevy",
     routineBuilder: "Generador de Rutina Periodizada de Campamento",
-    routineBuilderSub: "Se adapta a tu fatiga y desequilibrios de guardia. Exporta JSON estricto Hevy API v1 POST /v1/routines.",
+    routineBuilderSub: "Se adapta a tu fatiga y desequilibrios si hay entrenamientos, o genera una plantilla general de la fase. Formatea el JSON Hevy API v1 POST /v1/routines con exercise_template_id reales de tu cuenta.",
     campPhase: "Fase de Campamento",
     phaseAuto: "Auto-Recomendada por CornerMan",
     phaseBase: "Fuera de Campamento · Fuerza y Par de Giro",
@@ -112,6 +121,8 @@ const state = {
   mode: "demo", // "demo" | "live"
   profileId: "fight_camp",
   workouts: FIGHTER_PROFILES.fight_camp.workouts,
+  exerciseTemplates: [],
+  templatesLoaded: false,
   context: {
     sparringRounds7d: FIGHTER_PROFILES.fight_camp.sparringRounds7d,
     heavyBagMinutes7d: FIGHTER_PROFILES.fight_camp.heavyBagMinutes7d,
@@ -131,7 +142,17 @@ function showToast(msg) {
   const el = $("toastRegion");
   el.textContent = msg;
   clearTimeout(showToast._t);
-  showToast._t = setTimeout(() => { el.textContent = ""; }, 3800);
+  showToast._t = setTimeout(() => { el.textContent = ""; }, 4500);
+}
+
+function formatExercisePrescription(ex) {
+  const setCount = ex.sets.length;
+  const first = ex.sets[0] || {};
+  const repText = first.reps != null
+    ? `${setCount}×${first.reps}`
+    : `${setCount}×${first.duration_seconds || 45}s`;
+  const wtText = first.weight_kg != null ? ` @ ${first.weight_kg} kg` : "";
+  return `${repText}${wtText} · ${ex.rest_seconds}s`;
 }
 
 function applyTranslations() {
@@ -184,14 +205,17 @@ function renderAll() {
   applyTranslations();
   renderProfilePills();
 
-  // Badge
+  // Badge & Demo Banner
   const badge = $("modeBadge");
+  const demoNotice = $("demoNotice");
   if (state.mode === "live" && state.liveSession) {
     badge.className = "badge badge-live";
     badge.textContent = "HEVY LIVE · @" + (state.liveSession.username || "athlete");
+    if (demoNotice) demoNotice.hidden = true;
   } else {
     badge.className = "badge badge-demo";
-    badge.textContent = state.lang === "es" ? "MODO DEMO" : "DEMO MODE";
+    badge.textContent = state.lang === "es" ? "MODO DEMO · DATOS DE EJEMPLO" : "DEMO MODE · EXAMPLE DATA";
+    if (demoNotice) demoNotice.hidden = false;
   }
 
   // Slider labels
@@ -202,60 +226,101 @@ function renderAll() {
 
   const profile = FIGHTER_PROFILES[state.profileId];
   $("fighterMeta").textContent = state.mode === "live"
-    ? (state.lang === "es" ? "Cuenta Hevy conectada" : "Connected Hevy Account")
-    : `${profile.stance} · ${profile.weightClassKg} kg`;
+    ? (state.lang === "es"
+        ? `Cuenta Hevy conectada · ${state.exerciseTemplates.length} ejercicios cargados`
+        : `Connected Hevy Account · ${state.exerciseTemplates.length} templates loaded`)
+    : `${state.lang === "es" ? "Ejemplo" : "Sample"}: ${profile.stance} · ${profile.weightClassKg} kg`;
 
   // Run combat S&C engine
   const analysis = analyzeFighterData(state.workouts, state.context);
   state.lastAnalysis = analysis;
 
-  // 1. Readiness Ring Gauge
   const circumference = 351.86;
-  const offset = circumference - (analysis.readinessScore / 100) * circumference;
   const arc = $("readinessArc");
-  arc.style.strokeDashoffset = String(offset);
-  arc.style.stroke = analysis.readinessScore >= 72 ? "#22c55e" : analysis.readinessScore >= 52 ? "#f59e0b" : "#ef4444";
-  $("readinessValue").textContent = String(analysis.readinessScore);
-
   const rTag = $("readinessTag");
-  if (analysis.readinessScore >= 72) {
-    rTag.className = "status-pill status-ok";
-    rTag.textContent = state.lang === "es" ? "Óptimo · Listo para potencia" : "Prime · Ready for Power";
-  } else if (analysis.readinessScore >= 52) {
-    rTag.className = "status-pill status-warn";
-    rTag.textContent = state.lang === "es" ? "Fatiga media · Ajustar volumen" : "Moderate Fatigue · Cap RPE";
-  } else {
-    rTag.className = "status-pill status-crit";
-    rTag.textContent = state.lang === "es" ? "SNC fatigado · Priorizar descarga" : "CNS Taxed · Deload / Neural Only";
-  }
-
-  // 2. Push:Pull Guard Ratio
-  $("guardRatioVal").textContent = `${analysis.pullToPushRatio} : 1`;
-  const guardPct = Math.min(100, Math.round((analysis.pullToPushRatio / 1.5) * 100));
   const gBar = $("guardBar");
-  gBar.style.width = guardPct + "%";
-  gBar.style.background = analysis.guardStatus === "optimal" ? "#22c55e" : analysis.guardStatus === "warning" ? "#f59e0b" : "#ef4444";
-  $("guardCaption").textContent = state.lang === "es"
-    ? `${analysis.pullSets} series tracción vs ${analysis.pushSets} empuje (objetivo boxeo ≥ 1.25:1)`
-    : `${analysis.pullSets} pull vs ${analysis.pushSets} push sets (boxing target ≥ 1.25:1)`;
-
-  // 3. Shoulder Stress
-  $("shoulderVal").textContent = `${analysis.shoulderStress} / 100`;
   const sBar = $("shoulderBar");
-  sBar.style.width = analysis.shoulderStress + "%";
-  sBar.style.background = analysis.shoulderStress < 55 ? "#22c55e" : analysis.shoulderStress < 72 ? "#f59e0b" : "#ef4444";
-  $("shoulderCaption").textContent = state.lang === "es"
-    ? (analysis.shoulderStress >= 72 ? "Riesgo alto: sustituye press pesado por rotación externa" : "Carga asumible para mantener guardia alta")
-    : (analysis.shoulderStress >= 72 ? "Elevated risk: swap heavy pressing for external rotation" : "Sustainable load for high-guard durability");
-
-  // 4. Rotational Core & Posterior Chain
-  $("coreVal").textContent = `${analysis.corePosteriorScore} / 100`;
   const cBar = $("coreBar");
-  cBar.style.width = analysis.corePosteriorScore + "%";
-  cBar.style.background = analysis.corePosteriorScore >= 65 ? "#22c55e" : analysis.corePosteriorScore >= 45 ? "#f59e0b" : "#ef4444";
-  $("coreCaption").textContent = state.lang === "es"
-    ? "Transferencia de par de giro desde suelo y cadera al golpeo"
-    : "Ground-to-hip rotational torque & anti-rotation coverage";
+
+  if (!analysis.hasEnoughData) {
+    // Do NOT show calculated metrics when there are 0 logged work sets
+    arc.style.strokeDashoffset = String(circumference);
+    arc.style.stroke = "#64748b";
+    $("readinessValue").textContent = "—";
+    rTag.className = "status-pill status-warn";
+    rTag.textContent = state.lang === "es" ? "Sin entrenos suficientes" : "Not enough workouts";
+
+    $("guardRatioVal").textContent = "—";
+    gBar.style.width = "0%";
+    gBar.style.background = "#64748b";
+    $("guardCaption").textContent = state.lang === "es"
+      ? "Sin entrenos suficientes en Hevy para calcular el ratio."
+      : "Not enough Hevy workouts to calculate ratio.";
+
+    $("shoulderVal").textContent = "—";
+    sBar.style.width = "0%";
+    sBar.style.background = "#64748b";
+    $("shoulderCaption").textContent = state.lang === "es"
+      ? "Sin entrenos suficientes en Hevy para calcular la carga."
+      : "Not enough Hevy workouts to calculate load.";
+
+    $("coreVal").textContent = "—";
+    cBar.style.width = "0%";
+    cBar.style.background = "#64748b";
+    $("coreCaption").textContent = state.lang === "es"
+      ? "Sin entrenos suficientes en Hevy para calcular la cobertura."
+      : "Not enough Hevy workouts to calculate coverage.";
+  } else {
+    // 1. Readiness Ring Gauge
+    const offset = circumference - (analysis.readinessScore / 100) * circumference;
+    arc.style.strokeDashoffset = String(offset);
+    arc.style.stroke = analysis.readinessScore >= 72 ? "#22c55e" : analysis.readinessScore >= 52 ? "#f59e0b" : "#ef4444";
+    $("readinessValue").textContent = String(analysis.readinessScore);
+
+    if (analysis.readinessScore >= 72) {
+      rTag.className = "status-pill status-ok";
+      rTag.textContent = state.lang === "es" ? "Óptimo · Listo para potencia" : "Prime · Ready for Power";
+    } else if (analysis.readinessScore >= 52) {
+      rTag.className = "status-pill status-warn";
+      rTag.textContent = state.lang === "es" ? "Fatiga media · Ajustar volumen" : "Moderate Fatigue · Cap RPE";
+    } else {
+      rTag.className = "status-pill status-crit";
+      rTag.textContent = state.lang === "es" ? "SNC fatigado · Priorizar descarga" : "CNS Taxed · Deload / Neural Only";
+    }
+
+    // 2. Push:Pull Guard Ratio
+    if (analysis.pullToPushRatio != null) {
+      $("guardRatioVal").textContent = `${analysis.pullToPushRatio} : 1`;
+      const guardPct = Math.min(100, Math.round((analysis.pullToPushRatio / 1.5) * 100));
+      gBar.style.width = guardPct + "%";
+    } else if (analysis.pullSets > 0) {
+      $("guardRatioVal").textContent = `${analysis.pullSets} : 0`;
+      gBar.style.width = "100%";
+    } else {
+      $("guardRatioVal").textContent = "—";
+      gBar.style.width = "0%";
+    }
+    gBar.style.background = analysis.guardStatus === "optimal" ? "#22c55e" : analysis.guardStatus === "warning" ? "#f59e0b" : analysis.guardStatus === "critical" ? "#ef4444" : "#64748b";
+    $("guardCaption").textContent = state.lang === "es"
+      ? `${analysis.pullSets} series tracción vs ${analysis.pushSets} empuje (objetivo boxeo ≥ 1.25:1)`
+      : `${analysis.pullSets} pull vs ${analysis.pushSets} push sets (boxing target ≥ 1.25:1)`;
+
+    // 3. Shoulder Stress
+    $("shoulderVal").textContent = `${analysis.shoulderStress} / 100`;
+    sBar.style.width = analysis.shoulderStress + "%";
+    sBar.style.background = analysis.shoulderStress < 55 ? "#22c55e" : analysis.shoulderStress < 72 ? "#f59e0b" : "#ef4444";
+    $("shoulderCaption").textContent = state.lang === "es"
+      ? (analysis.shoulderStress >= 72 ? "Riesgo alto: sustituye press pesado por rotación externa" : "Carga asumible para mantener guardia alta")
+      : (analysis.shoulderStress >= 72 ? "Elevated risk: swap heavy pressing for external rotation" : "Sustainable load for high-guard durability");
+
+    // 4. Rotational Core & Posterior Chain
+    $("coreVal").textContent = `${analysis.corePosteriorScore} / 100`;
+    cBar.style.width = analysis.corePosteriorScore + "%";
+    cBar.style.background = analysis.corePosteriorScore >= 65 ? "#22c55e" : analysis.corePosteriorScore >= 45 ? "#f59e0b" : "#ef4444";
+    $("coreCaption").textContent = state.lang === "es"
+      ? "Transferencia de par de giro desde suelo y cadera al golpeo"
+      : "Ground-to-hip rotational torque & anti-rotation coverage";
+  }
 
   // 5. Insights
   const iWrap = $("insightsList");
@@ -264,31 +329,52 @@ function renderAll() {
     const copy = ins[state.lang] || ins.en;
     const div = document.createElement("div");
     div.className = "insight-item " + ins.severity;
-    div.innerHTML = `<div class="insight-title">${copy.title}</div><p class="insight-detail">${copy.detail}</p>`;
+    const titleEl = document.createElement("div");
+    titleEl.className = "insight-title";
+    titleEl.textContent = copy.title;
+    const detailEl = document.createElement("p");
+    detailEl.className = "insight-detail";
+    detailEl.textContent = copy.detail;
+    div.append(titleEl, detailEl);
     iWrap.appendChild(div);
   }
 
   // 6. Recent Workouts
-  $("workoutTotals").textContent = state.lang === "es"
-    ? `${analysis.workoutSummaries.length} sesiones · ${analysis.totalWorkSets} series efectivas · ${analysis.totalTonnageKg.toLocaleString()} kg · RPE medio ${analysis.avgRpe}`
-    : `${analysis.workoutSummaries.length} sessions · ${analysis.totalWorkSets} work sets · ${analysis.totalTonnageKg.toLocaleString()} kg · Avg RPE ${analysis.avgRpe}`;
+  $("workoutTotals").textContent = analysis.hasEnoughData
+    ? (state.lang === "es"
+        ? `${analysis.workoutSummaries.length} sesiones · ${analysis.totalWorkSets} series efectivas · ${analysis.totalTonnageKg.toLocaleString()} kg · RPE medio ${analysis.avgRpe}`
+        : `${analysis.workoutSummaries.length} sessions · ${analysis.totalWorkSets} work sets · ${analysis.totalTonnageKg.toLocaleString()} kg · Avg RPE ${analysis.avgRpe}`)
+    : (state.lang === "es"
+        ? "0 entrenamientos con series registradas"
+        : "0 workouts with logged sets");
 
   const wWrap = $("workoutsList");
   wWrap.innerHTML = "";
-  for (const w of analysis.workoutSummaries) {
-    const row = document.createElement("div");
-    row.className = "workout-row";
-    row.innerHTML = `
-      <div>
-        <div class="workout-title">${w.title}</div>
-        <div class="workout-meta">${w.date} · ${w.sets} ${state.lang === "es" ? "series" : "sets"}</div>
-      </div>
-      <div class="workout-metrics tabular">
-        <div>${w.tonnageKg.toLocaleString()} kg</div>
-        <div class="workout-meta">Max RPE ${w.maxRpe}</div>
-      </div>
-    `;
-    wWrap.appendChild(row);
+  if (analysis.workoutSummaries.length === 0) {
+    const empty = document.createElement("div");
+    empty.className = "empty-state";
+    empty.textContent = state.lang === "es"
+      ? "No hay entrenamientos registrados todavía en tu cuenta de Hevy. Registra tu primer entreno para desbloquear el análisis personalizado."
+      : "No workouts logged in your Hevy account yet. Log your first workout to unlock personalized diagnostics.";
+    wWrap.appendChild(empty);
+  } else {
+    for (const w of analysis.workoutSummaries) {
+      const row = document.createElement("div");
+      row.className = "workout-row";
+      row.innerHTML = `
+        <div>
+          <div class="workout-title"></div>
+          <div class="workout-meta"></div>
+        </div>
+        <div class="workout-metrics tabular">
+          <div>${w.tonnageKg.toLocaleString()} kg</div>
+          <div class="workout-meta">Max RPE ${w.maxRpe}</div>
+        </div>
+      `;
+      row.querySelector(".workout-title").textContent = w.title;
+      row.querySelector(".workout-meta").textContent = `${w.date} · ${w.sets} ${state.lang === "es" ? "series" : "sets"}`;
+      wWrap.appendChild(row);
+    }
   }
 
   // 7. Periodized Routine Builder
@@ -296,31 +382,48 @@ function renderAll() {
     phase: state.phase === "auto" ? undefined : state.phase,
     equipment: state.equipment,
     lang: state.lang,
+    templates: state.mode === "live" ? state.exerciseTemplates : [],
   });
   state.lastRoutine = routine;
 
-  $("routineHeader").innerHTML = `
-    <div class="routine-banner-title">${routine.title}</div>
-    <p class="routine-banner-notes">${routine.notes}</p>
-  `;
+  const headerWrap = $("routineHeader");
+  headerWrap.innerHTML = "";
+  const rTitle = document.createElement("div");
+  rTitle.className = "routine-banner-title";
+  rTitle.textContent = routine.title;
+  headerWrap.appendChild(rTitle);
+
+  if (routine.isGeneralTemplate) {
+    const badgeEl = document.createElement("span");
+    badgeEl.className = "template-badge";
+    badgeEl.textContent = state.lang === "es" ? "Plantilla general de la fase" : "General phase template";
+    headerWrap.appendChild(badgeEl);
+  }
+
+  const rNotes = document.createElement("p");
+  rNotes.className = "routine-banner-notes";
+  rNotes.textContent = routine.notes;
+  headerWrap.appendChild(rNotes);
 
   const exWrap = $("routineExercises");
   exWrap.innerHTML = "";
   for (const ex of routine.exercises) {
-    const setCount = ex.sets.length;
-    const first = ex.sets[0] || {};
-    const repText = first.reps ? `${setCount}×${first.reps}` : `${setCount}×${first.duration_seconds || 45}s`;
-    const wtText = first.weight_kg ? ` @ ${first.weight_kg} kg` : "";
-    const noteText = ex.pinned_notes?.[0]?.text || "";
+    const noteText = ex.pinned_notes?.[0]?.content || "";
     const card = document.createElement("div");
     card.className = "ex-card";
-    card.innerHTML = `
-      <div class="ex-top">
-        <span class="ex-name">${ex._display_title}</span>
-        <span class="ex-sets">${repText}${wtText} · ${ex.rest_seconds}s</span>
-      </div>
-      <p class="ex-note">${noteText}</p>
-    `;
+    const top = document.createElement("div");
+    top.className = "ex-top";
+    const nameEl = document.createElement("span");
+    nameEl.className = "ex-name";
+    nameEl.textContent = ex._display_title;
+    const setsEl = document.createElement("span");
+    setsEl.className = "ex-sets";
+    setsEl.textContent = formatExercisePrescription(ex);
+    top.append(nameEl, setsEl);
+    const noteEl = document.createElement("p");
+    noteEl.className = "ex-note";
+    noteEl.textContent = noteText;
+    card.append(top, noteEl);
     exWrap.appendChild(card);
   }
 
@@ -384,7 +487,6 @@ function fillOauthModal() {
 }
 fillOauthModal();
 $("connectHevyBtn").addEventListener("click", () => {
-  // Real Hevy OAuth 2.0 flow (authorization code). Demo mode stays available without an account.
   window.location.href = buildAuthorizeUrl(loadOAuthConfig());
 });
 $("closeOauthModal").addEventListener("click", () => oauthModal.close());
@@ -407,11 +509,27 @@ $("pushHevyBtn").addEventListener("click", () => {
   const exCount = state.lastRoutine.exercises.length;
   $("confirmSummary").textContent = state.mode === "live"
     ? (state.lang === "es"
-        ? `Se creará la rutina "${state.lastRoutine.title}" (${exCount} ejercicios) en tu cuenta de Hevy mediante POST /v1/routines.`
-        : `This will create "${state.lastRoutine.title}" (${exCount} exercises) in your Hevy account via POST /v1/routines.`)
+        ? `Se creará la rutina "${state.lastRoutine.title}" (${exCount} ejercicios) en tu cuenta de Hevy mediante POST /v1/routines:`
+        : `This will create "${state.lastRoutine.title}" (${exCount} exercises) in your Hevy account via POST /v1/routines:`)
     : (state.lang === "es"
-        ? `Modo Demo activo: conecta tu cuenta Hevy OAuth para enviar "${state.lastRoutine.title}" (${exCount} ejercicios) directamente a tu app Hevy, o copia/descarga el JSON ahora mismo.`
-        : `Demo Mode active: connect your Hevy OAuth account to push "${state.lastRoutine.title}" (${exCount} exercises) live to Hevy, or copy/download the verified JSON now.`);
+        ? `Modo Demo (datos de ejemplo): conecta tu cuenta Hevy OAuth para guardar "${state.lastRoutine.title}" (${exCount} ejercicios) en tu app Hevy:`
+        : `Demo Mode (example data): connect your Hevy OAuth account to save "${state.lastRoutine.title}" (${exCount} exercises) to Hevy:`);
+
+  const list = $("confirmExerciseList");
+  list.innerHTML = "";
+  for (const ex of state.lastRoutine.exercises) {
+    const li = document.createElement("li");
+    li.className = "confirm-ex-item";
+    const nameSpan = document.createElement("span");
+    nameSpan.className = "confirm-ex-name";
+    nameSpan.textContent = ex._display_title;
+    const setsSpan = document.createElement("span");
+    setsSpan.className = "confirm-ex-sets";
+    setsSpan.textContent = formatExercisePrescription(ex);
+    li.append(nameSpan, setsSpan);
+    list.appendChild(li);
+  }
+
   confirmModal.showModal();
 });
 $("closeConfirmModal").addEventListener("click", () => confirmModal.close());
@@ -424,6 +542,17 @@ $("confirmPushExecute").addEventListener("click", async () => {
     return;
   }
   try {
+    if (!state.templatesLoaded || state.lastRoutine.hasUnresolvedTemplates) {
+      state.exerciseTemplates = await fetchLiveExerciseTemplates(state.liveSession);
+      state.templatesLoaded = state.exerciseTemplates.length > 0;
+      renderAll();
+    }
+    if (state.lastRoutine.hasUnresolvedTemplates) {
+      showToast(state.lang === "es"
+        ? "No se pudieron resolver todos los ejercicios en tu catálogo de Hevy. Inténtalo de nuevo."
+        : "Could not resolve all exercise templates from your Hevy catalog. Please retry.");
+      return;
+    }
     await pushRoutineToHevy(state.lastRoutine.hevyApiPayload, state.liveSession);
     showToast(state.lang === "es" ? "¡Rutina creada en tu cuenta de Hevy!" : "Routine created in your Hevy account!");
   } catch (err) {
@@ -431,23 +560,32 @@ $("confirmPushExecute").addEventListener("click", async () => {
   }
 });
 
+async function loadLiveAccount(session) {
+  state.liveSession = session;
+  state.mode = "live";
+  state.context = { ...LIVE_DEFAULT_CONTEXT };
+  const [workouts, templates] = await Promise.all([
+    fetchLiveWorkouts(session),
+    fetchLiveExerciseTemplates(session),
+  ]);
+  state.workouts = workouts;
+  state.exerciseTemplates = templates;
+  state.templatesLoaded = templates.length > 0;
+}
+
 // Bootstrap (check OAuth callback or existing live session)
 async function init() {
   try {
     const cb = await handleOAuthCallback();
     if (cb.status === "connected") {
-      state.liveSession = cb.session;
-      state.mode = "live";
-      state.workouts = await fetchLiveWorkouts(cb.session);
+      await loadLiveAccount(cb.session);
       showToast("Connected to Hevy" + (cb.session.username ? " as @" + cb.session.username : " (Live OAuth)"));
     } else if (cb.status === "error") {
       showToast(cb.message);
     } else {
       const existing = getStoredSession();
       if (existing?.access_token) {
-        state.liveSession = existing;
-        state.mode = "live";
-        state.workouts = await fetchLiveWorkouts(existing);
+        await loadLiveAccount(existing);
       }
     }
   } catch (err) {

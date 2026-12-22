@@ -2,20 +2,101 @@
  * CornerMan AI — Deterministic Boxing & Strength Analytics Engine
  * Transparent combat S&C heuristics designed with pro-boxing logic:
  * - Never hides reasoning; explicitly states what Hevy data shows AND what it cannot see.
- * - Generates strict Hevy API v1 POST /v1/routines payloads.
+ * - Generates Hevy API v1 POST /v1/routines payloads conforming to developers.hevy.com/openapi.json,
+ *   resolving real exercise_template_id values from GET /v1/exercise_templates when connected.
  */
 
 const PATTERNS = {
   push: /(bench|press|dip|push up|push-up|fly|tricep|chest|pec)/i,
-  pull: /(row|pull up|pull-up|chin up|chin-up|pulldown|face pull|pull apart|lat|rear delt|shrug|inverted)/i,
+  pull: /(row|pull up|pull-up|chin up|chin-up|pulldown|face pull|pull apart|pullapart|lat|rear delt|shrug|inverted)/i,
   anteriorShoulder: /(bench|overhead|incline|shoulder press|military|lateral raise|front raise|dip|push up|push-up)/i,
-  rotationalCore: /(pallof|rotational|landmine|woodchop|russian twist|medicine ball|med ball|plank|dead bug|ab wheel|hanging leg)/i,
+  rotationalCore: /(pallof|rotational|landmine|woodchop|russian twist|cable twist|medicine ball|med ball|plank|dead bug|ab wheel|hanging leg)/i,
   posteriorChain: /(deadlift|rdl|romanian|hip thrust|kettlebell swing|glute|hamstring|trap bar|nordic)/i,
   heavyLower: /(squat|deadlift|lunge|split squat|leg press)/i,
 };
 
 function clamp(n, min, max) {
   return Math.max(min, Math.min(max, n));
+}
+
+function normalizeTitle(str) {
+  return String(str || "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim();
+}
+
+/**
+ * Resolves a real Hevy exercise template from GET /v1/exercise_templates.
+ * Priority:
+ *  1) Exact normalized title match against ordered candidate titles
+ *  2) Substring title match against ordered candidate titles (preferring built-in templates)
+ *  3) Keyword + primary_muscle_group match
+ *  4) Primary muscle group fallback
+ * When no live catalog is loaded (Demo Mode), returns the demo preview slot marked resolved=false.
+ */
+export function resolveExerciseTemplate(slot, templates = []) {
+  if (!Array.isArray(templates) || templates.length === 0) {
+    return {
+      id: slot.demoTemplateId,
+      title: slot.demoTitle,
+      type: slot.demoType || "weight_reps",
+      equipment: slot.demoEquipment || null,
+      resolved: false,
+    };
+  }
+
+  const indexed = templates
+    .filter(t => t && typeof t.id === "string" && t.id && typeof t.title === "string")
+    .map(t => ({ ...t, _norm: normalizeTitle(t.title) }));
+
+  // 1. Exact title match in priority order
+  for (const cand of slot.candidates || []) {
+    const nc = normalizeTitle(cand);
+    const exact = indexed.find(t => t._norm === nc && !t.is_custom) || indexed.find(t => t._norm === nc);
+    if (exact) {
+      return { id: exact.id, title: exact.title, type: exact.type || "weight_reps", equipment: exact.equipment || null, resolved: true };
+    }
+  }
+
+  // 2. Substring match in priority order
+  for (const cand of slot.candidates || []) {
+    const nc = normalizeTitle(cand);
+    if (!nc) continue;
+    const sub = indexed.find(t => (t._norm.includes(nc) || nc.includes(t._norm)) && !t.is_custom)
+      || indexed.find(t => t._norm.includes(nc) || nc.includes(t._norm));
+    if (sub) {
+      return { id: sub.id, title: sub.title, type: sub.type || "weight_reps", equipment: sub.equipment || null, resolved: true };
+    }
+  }
+
+  // 3. Keyword + muscle group fallback
+  const muscles = new Set(slot.muscleGroups || []);
+  for (const kw of slot.fallbackKeywords || []) {
+    const nkw = normalizeTitle(kw);
+    const match = indexed.find(t => t._norm.includes(nkw) && (!muscles.size || muscles.has(t.primary_muscle_group)) && !t.is_custom)
+      || indexed.find(t => t._norm.includes(nkw));
+    if (match) {
+      return { id: match.id, title: match.title, type: match.type || "weight_reps", equipment: match.equipment || null, resolved: true };
+    }
+  }
+
+  // 4. Muscle group fallback
+  if (muscles.size) {
+    const byMuscle = indexed.find(t => muscles.has(t.primary_muscle_group) && !t.is_custom)
+      || indexed.find(t => muscles.has(t.primary_muscle_group));
+    if (byMuscle) {
+      return { id: byMuscle.id, title: byMuscle.title, type: byMuscle.type || "weight_reps", equipment: byMuscle.equipment || null, resolved: true };
+    }
+  }
+
+  return {
+    id: slot.demoTemplateId,
+    title: slot.demoTitle,
+    type: slot.demoType || "weight_reps",
+    equipment: slot.demoEquipment || null,
+    resolved: false,
+  };
 }
 
 export function analyzeFighterData(workouts = [], ctx = {}) {
@@ -38,7 +119,7 @@ export function analyzeFighterData(workouts = [], ctx = {}) {
 
   const workoutSummaries = [];
 
-  for (const w of workouts) {
+  for (const w of workouts || []) {
     let wSets = 0;
     let wTonnage = 0;
     let wMaxRpe = 0;
@@ -80,6 +161,46 @@ export function analyzeFighterData(workouts = [], ctx = {}) {
     });
   }
 
+  const hasEnoughData = totalWorkSets > 0;
+
+  if (!hasEnoughData) {
+    return {
+      hasEnoughData: false,
+      readinessScore: null,
+      totalWorkSets: 0,
+      highRpeSets: 0,
+      avgRpe: null,
+      totalTonnageKg: 0,
+      pushSets: 0,
+      pullSets: 0,
+      pullToPushRatio: null,
+      guardStatus: "insufficient_data",
+      shoulderStress: null,
+      corePosteriorScore: null,
+      interferenceLevel: "unknown",
+      sparringRounds,
+      heavyBagMinutes,
+      daysToFight,
+      nextSparringHours,
+      workoutSummaries,
+      effectivePull: 0,
+      insights: [
+        {
+          severity: "info",
+          code: "INSUFFICIENT_DATA",
+          en: {
+            title: "Not enough Hevy workouts yet",
+            detail: "Your connected Hevy account has 0 logged work sets. Metrics are hidden so no fake values are shown. You can still build and save a general phase template below."
+          },
+          es: {
+            title: "No hay entrenamientos suficientes en Hevy",
+            detail: "Tu cuenta conectada tiene 0 series registradas. No se muestran métricas calculadas para evitar datos inventados. Puedes generar y guardar una plantilla general de la fase abajo."
+          }
+        }
+      ],
+    };
+  }
+
   const avgRpe = rpeCount ? +(rpeSum / rpeCount).toFixed(1) : 0;
 
   // 1. Neuromuscular Readiness (0-100): higher = fresher CNS for explosive punching
@@ -93,10 +214,17 @@ export function analyzeFighterData(workouts = [], ctx = {}) {
 
   // 2. Push:Pull Guard Balance (boxers want pull >= 1.25 * push to protect shoulders & high guard)
   const effectivePull = Math.max(pullSets, 0.5);
-  const pullToPushRatio = pushSets === 0 ? 2.0 : +(pullSets / pushSets).toFixed(2);
-  let guardStatus = "optimal";
-  if (pushSets > 0 && pullToPushRatio < 0.75) guardStatus = "critical";
-  else if (pushSets > 0 && pullToPushRatio < 1.15) guardStatus = "warning";
+  let pullToPushRatio = null;
+  let guardStatus = "insufficient_data";
+  if (pushSets > 0) {
+    pullToPushRatio = +(pullSets / pushSets).toFixed(2);
+    if (pullToPushRatio < 0.75) guardStatus = "critical";
+    else if (pullToPushRatio < 1.15) guardStatus = "warning";
+    else guardStatus = "optimal";
+  } else if (pullSets > 0) {
+    pullToPushRatio = null;
+    guardStatus = "optimal";
+  }
 
   // 3. Anterior Shoulder & Rotator Load (0-100): punching volume + pressing sets
   const punchShoulderLoad = sparringRounds * 2.1 + heavyBagMinutes * 0.25;
@@ -130,15 +258,16 @@ export function analyzeFighterData(workouts = [], ctx = {}) {
       }
     });
   } else if (guardStatus === "optimal") {
+    const ratioLabel = pullToPushRatio != null ? pullToPushRatio + ":1" : pullSets + " pull / 0 push";
     insights.push({
       severity: "ok",
       code: "GUARD_BALANCED",
       en: {
-        title: "Healthy boxing Pull:Push ratio (" + pullToPushRatio + ":1)",
+        title: "Healthy boxing Pull:Push balance (" + ratioLabel + ")",
         detail: "Scapular retraction volume is protecting your high guard and deceleration mechanics after power punches."
       },
       es: {
-        title: "Ratio Tracción:Empuje óptimo para boxeo (" + pullToPushRatio + ":1)",
+        title: "Balance Tracción:Empuje óptimo para boxeo (" + ratioLabel + ")",
         detail: "Tu volumen de retracción escapular protege la guardia alta y la frenada del hombro tras golpes de potencia."
       }
     });
@@ -165,7 +294,7 @@ export function analyzeFighterData(workouts = [], ctx = {}) {
       code: "SPARRING_INTERFERENCE",
       en: {
         title: "Sparring interference alert (next sparring in " + nextSparringHours + "h)",
-        detail: "You logged " + highRpeSets + " sets at RPE ≥ 8.5 (avg RPE " + avgRpe + "). Keep today's session strictly neural (RPE ≤ 7, low eccentric load) so your legs and snap stay sharp in the ring."
+        detail: "You logged " + highRpeSets + " sets at RPE ≥ 8.5 (avg RPE " + avgRpe + "). Keep today's session neural (RPE ≤ 7, low eccentric load) so your legs and snap stay sharp in the ring."
       },
       es: {
         title: "Alerta de interferencia con sparring (próximo en " + nextSparringHours + " h)",
@@ -180,11 +309,11 @@ export function analyzeFighterData(workouts = [], ctx = {}) {
       code: "CORE_POSTERIOR_GAP",
       en: {
         title: "Rotational core & posterior chain under-dosed (" + corePosteriorScore + "/100)",
-        detail: "Knockout power travels from ground reaction force through the hips and obliques. Add Med Ball Rotational Throws, Pallof Presses, and Trap Bar speed pulls."
+        detail: "Knockout power travels from ground reaction force through the hips and obliques. Add rotational core work, Pallof Presses, and Trap Bar speed pulls."
       },
       es: {
         title: "Core rotacional y cadena posterior infradosificados (" + corePosteriorScore + "/100)",
-        detail: "La pegada nace del suelo, pasa por la cadera y se transfiere por los oblicuos. Añade lanzamientos rotacionales con balón medicinal, Pallof Press y tirones explosivos con barra hexagonal."
+        detail: "La pegada nace del suelo, pasa por la cadera y se transfiere por los oblicuos. Añade trabajo rotacional de core, Pallof Press y tirones explosivos con barra hexagonal."
       }
     });
   } else {
@@ -218,6 +347,7 @@ export function analyzeFighterData(workouts = [], ctx = {}) {
   }
 
   return {
+    hasEnoughData: true,
     readinessScore,
     totalWorkSets,
     highRpeSets,
@@ -240,16 +370,40 @@ export function analyzeFighterData(workouts = [], ctx = {}) {
   };
 }
 
+function buildSets(count, { weightKg = null, reps = null, durationSeconds = null }, resolvedType) {
+  const isDuration = resolvedType === "duration";
+  const isBodyweight = resolvedType === "bodyweight_reps" || resolvedType === "assisted_bodyweight";
+  return Array.from({ length: count }, () => ({
+    type: "normal",
+    weight_kg: isDuration || isBodyweight || weightKg == null || weightKg <= 0 ? null : Number(weightKg),
+    reps: isDuration ? null : (reps != null ? Math.round(reps) : 10),
+    distance_meters: null,
+    duration_seconds: isDuration ? Math.round(durationSeconds || 45) : null,
+    custom_metric: null,
+  }));
+}
+
 /**
- * Generates a strict Hevy API v1 POST /v1/routines JSON payload.
- * Automatically adapts exercise selection to detected fatigue, guard imbalance, phase & equipment.
+ * Generates a Hevy API v1 POST /v1/routines JSON payload (OpenAPI 3.0.0).
+ * Uses resolved exercise_template_id values from GET /v1/exercise_templates when provided.
  */
 export function generatePeriodizedRoutine(analysis, opts = {}) {
-  const phase = opts.phase || (analysis.daysToFight <= 7 ? "fight_week_taper" : analysis.readinessScore < 60 ? "sparring_week" : "fight_camp_power");
+  const hasEnoughData = Boolean(analysis && analysis.hasEnoughData);
   const equipment = opts.equipment || "full_gym";
   const lang = opts.lang || "en";
+  const templates = Array.isArray(opts.templates) ? opts.templates : [];
 
-  const needsShoulderRelief = analysis.shoulderStress >= 70 || analysis.guardStatus === "critical";
+  const phase = opts.phase || (
+    !hasEnoughData
+      ? "fight_camp_power"
+      : (analysis.daysToFight <= 7
+          ? "fight_week_taper"
+          : analysis.readinessScore < 60
+            ? "sparring_week"
+            : "fight_camp_power")
+  );
+
+  const needsShoulderRelief = hasEnoughData && (analysis.shoulderStress >= 70 || analysis.guardStatus === "critical");
   const isTaper = phase === "fight_week_taper";
   const isSparringWeek = phase === "sparring_week";
 
@@ -261,131 +415,274 @@ export function generatePeriodizedRoutine(analysis, opts = {}) {
   };
 
   const title = "CornerMan · " + (phaseLabels[phase]?.[lang] || phaseLabels.fight_camp_power.en);
-  const notes = lang === "es"
-    ? "Generada por CornerMan AI | Preparación: " + analysis.readinessScore + "/100 | Ratio Tracción:Empuje: " + analysis.pullToPushRatio + ":1 | Carga hombro: " + analysis.shoulderStress + "/100. Mantén velocidad máxima en concéntrica y cero fallo muscular."
-    : "Generated by CornerMan AI | Readiness: " + analysis.readinessScore + "/100 | Pull:Push: " + analysis.pullToPushRatio + ":1 | Shoulder Load: " + analysis.shoulderStress + "/100. Prioritize bar speed and zero muscular failure.";
+  const ratioTxt = analysis?.pullToPushRatio != null ? analysis.pullToPushRatio + ":1" : (analysis?.pullSets ?? 0) + ":0";
+  const notes = hasEnoughData
+    ? (lang === "es"
+        ? "Generada por CornerMan AI | Preparación: " + analysis.readinessScore + "/100 | Ratio Tracción:Empuje: " + ratioTxt + " | Carga hombro: " + analysis.shoulderStress + "/100. Mantén velocidad máxima en concéntrica y cero fallo muscular."
+        : "Generated by CornerMan AI | Readiness: " + analysis.readinessScore + "/100 | Pull:Push: " + ratioTxt + " | Shoulder Load: " + analysis.shoulderStress + "/100. Prioritize bar speed and zero muscular failure.")
+    : (lang === "es"
+        ? "Plantilla general de fase generada por CornerMan AI (sin entrenamientos suficientes en Hevy para personalizar carga). Prioriza velocidad concéntrica y técnica limpia."
+        : "General phase template generated by CornerMan AI (not enough Hevy workouts logged yet for personalized load). Prioritize concentric speed and clean technique.");
 
   const exercises = [];
 
+  function pushExercise(slot, { supersetId, restSeconds, noteContent, setCount, weightKg, reps, durationSeconds = 45 }) {
+    const resolved = resolveExerciseTemplate(slot, templates);
+    exercises.push({
+      exercise_template_id: resolved.id,
+      _display_title: resolved.title,
+      _template_resolved: resolved.resolved,
+      _template_type: resolved.type,
+      superset_id: supersetId,
+      rest_seconds: restSeconds,
+      pinned_notes: [{ content: noteContent }],
+      sets: buildSets(setCount, { weightKg, reps, durationSeconds }, resolved.type),
+    });
+  }
+
   // 1. Lower-body / hip drive power
   if (equipment === "home_minimal") {
-    exercises.push({
-      exercise_template_id: "CM_BOX_JUMP_SPLIT",
-      _display_title: "Explosive Split Squat Jumps",
-      superset_id: null,
-      rest_seconds: isTaper ? 120 : 90,
-      pinned_notes: [{ text: lang === "es" ? "Salto máximo desde guardia; aterriza suave para proteger rodillas." : "Max height from boxing stance; soft landing to keep CNS crisp." }],
-      sets: Array.from({ length: isTaper ? 3 : 4 }, () => ({
-        type: "normal", weight_kg: 0, reps: isTaper ? 3 : 5, distance_meters: null, duration_seconds: null, custom_metric: null
-      }))
-    });
+    pushExercise(
+      {
+        demoTemplateId: "DEMO_LOWER_HOME",
+        demoTitle: "Jump Squat",
+        demoType: "bodyweight_reps",
+        candidates: ["Jump Squat", "Bulgarian Split Squat", "Lunge (Bodyweight)", "Squat (Bodyweight)"],
+        fallbackKeywords: ["jump squat", "split squat", "lunge", "squat"],
+        muscleGroups: ["quadriceps", "glutes"],
+      },
+      {
+        supersetId: null,
+        restSeconds: isTaper ? 120 : 90,
+        noteContent: lang === "es"
+          ? "Salto explosivo desde posición estable; aterriza suave para proteger rodillas."
+          : "Explosive takeoff with soft landing to keep CNS crisp and protect knees.",
+        setCount: isTaper ? 3 : 4,
+        weightKg: null,
+        reps: isTaper ? 4 : 6,
+      }
+    );
   } else {
-    exercises.push({
-      exercise_template_id: "B923B230",
-      _display_title: isTaper ? "Trap Bar Speed Pull (35% 1RM)" : "Trap Bar Deadlift (Explosive)",
-      superset_id: null,
-      rest_seconds: isTaper ? 150 : 120,
-      pinned_notes: [{ text: isTaper
-        ? (lang === "es" ? "35% 1RM, máxima aceleración, suelta arriba sin excéntrica pesada." : "35% 1RM, peak velocity only, reset each rep to avoid eccentric soreness.")
-        : (lang === "es" ? "Fuerza reactiva desde el suelo para potenciar el cruzado. RPE 7–7.5." : "Ground-reaction force for knockout power. Cap at RPE 7–7.5.")
-      }],
-      sets: Array.from({ length: isTaper ? 3 : isSparringWeek ? 3 : 4 }, () => ({
-        type: "normal", weight_kg: isTaper ? 50 : 95, reps: isTaper ? 3 : 4, distance_meters: null, duration_seconds: null, custom_metric: null
-      }))
-    });
+    pushExercise(
+      {
+        demoTemplateId: "DEMO_LOWER_GYM",
+        demoTitle: "Trap Bar Deadlift",
+        demoType: "weight_reps",
+        candidates: ["Trap Bar Deadlift", "Deadlift (Barbell)", "Romanian Deadlift (Dumbbell)", "Kettlebell Swing"],
+        fallbackKeywords: ["trap bar", "deadlift", "kettlebell swing"],
+        muscleGroups: ["hamstrings", "glutes", "quadriceps"],
+      },
+      {
+        supersetId: null,
+        restSeconds: isTaper ? 150 : 120,
+        noteContent: isTaper
+          ? (lang === "es" ? "35% 1RM, máxima aceleración, reinicia cada rep sin excéntrica pesada." : "35% 1RM, peak velocity only, reset each rep to avoid eccentric soreness.")
+          : (lang === "es" ? "Fuerza reactiva desde el suelo para potenciar el cruzado. RPE 7–7.5." : "Ground-reaction force for knockout power. Cap at RPE 7–7.5."),
+        setCount: isTaper ? 3 : isSparringWeek ? 3 : 4,
+        weightKg: isTaper ? 50 : 95,
+        reps: isTaper ? 3 : 4,
+      }
+    );
   }
 
   // 2. Upper push OR shoulder-safe landmine power
   if (needsShoulderRelief) {
-    exercises.push({
-      exercise_template_id: "A5AC6449",
-      _display_title: equipment === "home_minimal" ? "Resistance Band Punch Drive" : "Landmine Rotational Press (Single Arm)",
-      superset_id: 1,
-      rest_seconds: 75,
-      pinned_notes: [{ text: lang === "es"
-        ? "Sustituye a banca/militar por sobrecarga de hombro (" + analysis.shoulderStress + "/100). Empuja desde la cadera en ángulo seguro."
-        : "Auto-swapped for bench/OHP due to elevated shoulder load (" + analysis.shoulderStress + "/100). Drive from rear hip in scapular plane."
-      }],
-      sets: Array.from({ length: isTaper ? 2 : 3 }, () => ({
-        type: "normal", weight_kg: equipment === "home_minimal" ? 0 : 20, reps: isTaper ? 4 : 6, distance_meters: null, duration_seconds: null, custom_metric: null
-      }))
-    });
+    pushExercise(
+      equipment === "home_minimal"
+        ? {
+            demoTemplateId: "DEMO_PUSH_RELIEF_HOME",
+            demoTitle: "Push Up",
+            demoType: "bodyweight_reps",
+            candidates: ["Push Up", "Incline Push Ups", "Knee Push Up"],
+            fallbackKeywords: ["push up", "push-up"],
+            muscleGroups: ["chest", "shoulders"],
+          }
+        : {
+            demoTemplateId: "DEMO_PUSH_RELIEF_GYM",
+            demoTitle: "Landmine 180",
+            demoType: "weight_reps",
+            candidates: ["Landmine 180", "Single Arm Landmine Press (Barbell)", "Chest Press (Machine)", "Incline Bench Press (Dumbbell)"],
+            fallbackKeywords: ["landmine", "incline bench", "chest press"],
+            muscleGroups: ["shoulders", "chest"],
+          },
+      {
+        supersetId: 1,
+        restSeconds: 75,
+        noteContent: lang === "es"
+          ? "Sustituye a banca/militar por sobrecarga de hombro (" + analysis.shoulderStress + "/100). Empuja desde la cadera en ángulo seguro."
+          : "Auto-swapped for bench/OHP due to elevated shoulder load (" + analysis.shoulderStress + "/100). Drive from rear hip in scapular plane.",
+        setCount: isTaper ? 2 : 3,
+        weightKg: equipment === "home_minimal" ? null : 20,
+        reps: isTaper ? 4 : 6,
+      }
+    );
   } else {
-    exercises.push({
-      exercise_template_id: "392887AA",
-      _display_title: equipment === "full_gym" ? "Dumbbell Floor Press (Neutral Grip)" : "Plyometric Clapping Push Up",
-      superset_id: 1,
-      rest_seconds: 90,
-      pinned_notes: [{ text: lang === "es" ? "Agarre neutro para proteger manguito rotador; empuje explosivo." : "Neutral grip spares anterior shoulder; explosive concentric snap." }],
-      sets: Array.from({ length: isTaper ? 2 : 4 }, () => ({
-        type: "normal", weight_kg: equipment === "full_gym" ? 28 : 0, reps: isTaper ? 4 : 6, distance_meters: null, duration_seconds: null, custom_metric: null
-      }))
-    });
+    pushExercise(
+      equipment === "full_gym"
+        ? {
+            demoTemplateId: "DEMO_PUSH_GYM",
+            demoTitle: "Floor Press (Dumbbell)",
+            demoType: "weight_reps",
+            candidates: ["Floor Press (Dumbbell)", "Bench Press (Dumbbell)", "Incline Bench Press (Dumbbell)", "Bench Press (Barbell)"],
+            fallbackKeywords: ["floor press", "bench press", "dumbbell press"],
+            muscleGroups: ["chest", "triceps"],
+          }
+        : {
+            demoTemplateId: "DEMO_PUSH_HOME",
+            demoTitle: "Push Up",
+            demoType: "bodyweight_reps",
+            candidates: ["Clap Push Ups", "Push Up", "Bench Press (Dumbbell)"],
+            fallbackKeywords: ["push up", "push-up", "bench press"],
+            muscleGroups: ["chest", "triceps"],
+          },
+      {
+        supersetId: 1,
+        restSeconds: 90,
+        noteContent: lang === "es"
+          ? "Agarre neutro o codos a 45° para proteger manguito rotador; empuje explosivo."
+          : "Neutral grip or 45-degree elbows to spare anterior shoulder; explosive concentric snap.",
+        setCount: isTaper ? 2 : 4,
+        weightKg: equipment === "full_gym" ? 28 : null,
+        reps: isTaper ? 4 : 6,
+      }
+    );
   }
 
-  // 3. Guard-protection horizontal pull (2:1 when imbalanced)
-  exercises.push({
-    exercise_template_id: "BE640BA0",
-    _display_title: equipment === "home_minimal" ? "Band Pull-Apart + External Rotation" : "Cable Face Pull (External Rotation)",
-    superset_id: 1,
-    rest_seconds: 60,
-    pinned_notes: [{ text: lang === "es" ? "Pausa de 1 s en rotación externa para blindar la guardia y el retorno del jab." : "1-second pause in external rotation to bullet-proof high guard and jab retraction." }],
-    sets: Array.from({ length: needsShoulderRelief ? 4 : 3 }, () => ({
-      type: "normal", weight_kg: equipment === "home_minimal" ? 0 : 18, reps: 15, distance_meters: null, duration_seconds: null, custom_metric: null
-    }))
-  });
+  // 3. Guard-protection horizontal pull / external rotation
+  pushExercise(
+    equipment === "home_minimal"
+      ? {
+          demoTemplateId: "DEMO_PULL_HOME",
+          demoTitle: "Band Pullaparts",
+          demoType: "bodyweight_reps",
+          candidates: ["Band Pullaparts", "Face Pull", "Rear Delt Reverse Fly (Dumbbell)"],
+          fallbackKeywords: ["band pullapart", "pull apart", "face pull", "rear delt"],
+          muscleGroups: ["upper_back", "shoulders"],
+        }
+      : {
+          demoTemplateId: "DEMO_PULL_GYM",
+          demoTitle: "Face Pull",
+          demoType: "weight_reps",
+          candidates: ["Face Pull", "Rear Delt Reverse Fly (Cable)", "Band Pullaparts", "Rear Delt Reverse Fly (Dumbbell)"],
+          fallbackKeywords: ["face pull", "rear delt", "reverse fly"],
+          muscleGroups: ["shoulders", "upper_back"],
+        },
+    {
+      supersetId: 1,
+      restSeconds: 60,
+      noteContent: lang === "es"
+        ? "Pausa de 1 s en rotación externa para blindar la guardia y el retorno del jab."
+        : "1-second pause in external rotation to protect high guard and jab retraction.",
+      setCount: needsShoulderRelief ? 4 : 3,
+      weightKg: equipment === "home_minimal" ? null : 18,
+      reps: 15,
+    }
+  );
 
   if (!isTaper) {
-    exercises.push({
-      exercise_template_id: "0393F233",
-      _display_title: equipment === "home_minimal" ? "Towel / Band Single-Arm Row" : "Chest-Supported Dumbbell Row",
-      superset_id: null,
-      rest_seconds: 75,
-      pinned_notes: [{ text: lang === "es" ? "Tracción limpia sin fatigar lumbar antes de sparring." : "Strict upper-back pulling without taxing lower back before sparring." }],
-      sets: Array.from({ length: needsShoulderRelief ? 4 : 3 }, () => ({
-        type: "normal", weight_kg: equipment === "home_minimal" ? 0 : 24, reps: 10, distance_meters: null, duration_seconds: null, custom_metric: null
-      }))
-    });
+    pushExercise(
+      equipment === "home_minimal"
+        ? {
+            demoTemplateId: "DEMO_ROW_HOME",
+            demoTitle: "Inverted Row",
+            demoType: "bodyweight_reps",
+            candidates: ["Inverted Row", "Dumbbell Row", "Bent Over Row (Band)", "Seated Cable Row - V Grip (Cable)"],
+            fallbackKeywords: ["inverted row", "row"],
+            muscleGroups: ["upper_back", "lats"],
+          }
+        : {
+            demoTemplateId: "DEMO_ROW_GYM",
+            demoTitle: "Chest Supported Incline Row (Dumbbell)",
+            demoType: "weight_reps",
+            candidates: ["Chest Supported Incline Row (Dumbbell)", "Dumbbell Row", "Seated Cable Row - V Grip (Cable)", "Bent Over Row (Dumbbell)"],
+            fallbackKeywords: ["chest supported", "dumbbell row", "seated cable row", "row"],
+            muscleGroups: ["upper_back", "lats"],
+          },
+      {
+        supersetId: null,
+        restSeconds: 75,
+        noteContent: lang === "es"
+          ? "Tracción controlada de espalda alta sin fatigar lumbar antes de sparring."
+          : "Controlled upper-back pulling without taxing lower back before sparring.",
+        setCount: needsShoulderRelief ? 4 : 3,
+        weightKg: equipment === "home_minimal" ? null : 24,
+        reps: 10,
+      }
+    );
   }
 
   // 4. Rotational Core & Anti-Rotation
-  exercises.push({
-    exercise_template_id: "E3B0C442",
-    _display_title: equipment === "home_minimal" ? "Shadowbox Band Rotational Snap" : "Medicine Ball Rotational Wall Throw",
-    superset_id: 2,
-    rest_seconds: 60,
-    pinned_notes: [{ text: lang === "es" ? "Máxima intención por lado; pivota el pie trasero como en un hook o cross." : "Max intent each side; pivot rear foot exactly like a lead hook / rear cross." }],
-    sets: Array.from({ length: isTaper ? 2 : 3 }, () => ({
-      type: "normal", weight_kg: equipment === "home_minimal" ? 0 : 5, reps: 6, distance_meters: null, duration_seconds: null, custom_metric: null
-    }))
-  });
+  pushExercise(
+    equipment === "home_minimal"
+      ? {
+          demoTemplateId: "DEMO_ROT_HOME",
+          demoTitle: "Russian Twist (Bodyweight)",
+          demoType: "bodyweight_reps",
+          candidates: ["Russian Twist (Bodyweight)", "Bicycle Crunch", "Russian Twist (Weighted)"],
+          fallbackKeywords: ["russian twist", "twist", "woodchop", "crunch"],
+          muscleGroups: ["abdominals"],
+        }
+      : {
+          demoTemplateId: "DEMO_ROT_GYM",
+          demoTitle: "Russian Twist (Weighted)",
+          demoType: "weight_reps",
+          candidates: ["Russian Twist (Weighted)", "Cable Twist (Up to down)", "Cable Twist (Down to up)", "Landmine 180", "Russian Twist (Bodyweight)"],
+          fallbackKeywords: ["cable twist", "russian twist", "woodchop", "twist"],
+          muscleGroups: ["abdominals"],
+        },
+    {
+      supersetId: 2,
+      restSeconds: 60,
+      noteContent: lang === "es"
+        ? "Máxima intención por lado; transfiere la rotación desde la cadera como en un hook o cross."
+        : "Max intent each side; drive rotation from the hips like a lead hook or rear cross.",
+      setCount: isTaper ? 2 : 3,
+      weightKg: equipment === "home_minimal" ? null : 5,
+      reps: 10,
+    }
+  );
 
-  exercises.push({
-    exercise_template_id: "982E5D2B",
-    _display_title: "Pallof Press Anti-Rotation Hold",
-    superset_id: 2,
-    rest_seconds: 45,
-    pinned_notes: [{ text: lang === "es" ? "Exhala corto como al encajar golpe al cuerpo; pelvis neutra." : "Sharp exhale like absorbing body shots; keep ribcage locked down." }],
-    sets: Array.from({ length: isTaper ? 2 : 3 }, () => ({
-      type: "normal", weight_kg: equipment === "home_minimal" ? 0 : 14, reps: 10, distance_meters: null, duration_seconds: null, custom_metric: null
-    }))
-  });
+  pushExercise(
+    {
+      demoTemplateId: "DEMO_ANTIR_CORE",
+      demoTitle: "Plank",
+      demoType: "duration",
+      candidates: ["Pallof Press", "Plank", "Dead Bug", "Ab Wheel"],
+      fallbackKeywords: ["pallof", "plank", "dead bug", "ab wheel"],
+      muscleGroups: ["abdominals"],
+    },
+    {
+      supersetId: 2,
+      restSeconds: 45,
+      noteContent: lang === "es"
+        ? "Exhala corto como al encajar golpe al cuerpo; pelvis neutra y costillas cerradas."
+        : "Sharp exhale like absorbing body shots; keep pelvis neutral and ribcage locked down.",
+      setCount: isTaper ? 2 : 3,
+      weightKg: null,
+      reps: 10,
+      durationSeconds: 45,
+    }
+  );
 
-  // Official Hevy API v1 payload (strip UI-only _display_title when exporting)
+  // Hevy API v1 POST /v1/routines payload (strip UI-only underscore fields)
   const hevyApiPayload = {
     routine: {
       title,
       folder_id: null,
       notes,
-      exercises: exercises.map(({ _display_title, ...rest }) => rest),
+      exercises: exercises.map(({ _display_title, _template_resolved, _template_type, ...rest }) => rest),
     }
   };
+
+  const hasUnresolvedTemplates = exercises.some(ex => !ex._template_resolved);
 
   return {
     phase,
     equipment,
     title,
     notes,
+    isGeneralTemplate: !hasEnoughData,
+    hasUnresolvedTemplates,
     exercises,
     hevyApiPayload,
   };

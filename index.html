@@ -26,7 +26,7 @@
       </div>
 
       <div class="topbar-actions">
-        <span id="modeBadge" class="badge badge-demo">DEMO MODE</span>
+        <span id="modeBadge" class="badge badge-demo">DEMO MODE · EXAMPLE DATA</span>
         <button id="langToggle" class="btn btn-ghost" type="button" aria-label="Switch language">ES / EN</button>
         <button id="connectHevyBtn" class="btn btn-primary" type="button" data-i18n="connectHevy">Connect Hevy OAuth</button>
       </div>
@@ -44,6 +44,7 @@
         </p>
       </div>
 
+      <div id="demoNotice" class="demo-notice" role="note" data-i18n="demoBanner">Example data (Demo Mode): metrics and workouts below are sample fighter profiles. Connect your Hevy account to analyze your real workouts and resolve your live exercise templates.</div>
       <div class="profile-switcher">
         <label class="label-sm" data-i18n="selectDemo">Instant Interactive Demo Profile</label>
         <div class="profile-pills" id="profilePills" role="tablist" aria-label="Demo Fighter Profiles"></div>
@@ -155,7 +156,7 @@
         <section class="card">
           <div class="section-head">
             <div>
-              <h2 data-i18n="recentWorkouts">Synced Hevy Workouts (7d)</h2>
+              <h2 data-i18n="recentWorkouts">Synced Hevy Workouts (Recent)</h2>
               <p class="muted small" id="workoutTotals">--</p>
             </div>
           </div>
@@ -168,7 +169,7 @@
         <div class="section-head">
           <div>
             <h2 data-i18n="routineBuilder">Periodized Fight-Camp Routine Builder</h2>
-            <p class="muted small" data-i18n="routineBuilderSub">Auto-adapts to your fatigue &amp; guard imbalances. Exports strict Hevy API v1 <code>POST /v1/routines</code> JSON.</p>
+            <p class="muted small" data-i18n="routineBuilderSub">Adapts to your fatigue &amp; guard imbalances when workouts exist, or generates a general phase template. Formats Hevy API v1 <code>POST /v1/routines</code> JSON with real exercise_template_id values from your connected account.</p>
           </div>
         </div>
 
@@ -224,7 +225,7 @@
         <button id="closeOauthModal" class="btn btn-ghost btn-sm" type="button" aria-label="Close">✕</button>
       </div>
       <p class="muted small" data-i18n="oauthDesc">
-        Uses official Hevy OAuth 2.0 (<code>hevy.com/oauth/authorize</code>). Your <code>client_secret</code> stays strictly on the Cloudflare Worker backend—never in this browser.
+        Uses official Hevy OAuth 2.0 (<code>hevy.com/oauth/authorize</code>). Your <code>client_secret</code> stays on the Cloudflare Worker backend—never in this browser.
       </p>
 
       <div class="scopes-box">
@@ -263,6 +264,7 @@
         <button id="closeConfirmModal" class="btn btn-ghost btn-sm" type="button" aria-label="Close">✕</button>
       </div>
       <p id="confirmSummary" class="muted small"></p>
+      <ul id="confirmExerciseList" class="confirm-ex-list" aria-label="Exercises to save"></ul>
       <div class="modal-actions">
         <button id="confirmPushExecute" class="btn btn-primary" type="button" data-i18n="confirmExecute">Confirm &amp; Send POST /v1/routines</button>
         <button id="cancelPushBtn" class="btn btn-secondary" type="button" data-i18n="cancel">Cancel</button>

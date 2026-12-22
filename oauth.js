@@ -124,6 +124,36 @@ export async function fetchLiveWorkouts(session = getStoredSession(), config = l
   return data.workouts || [];
 }
 
+/**
+ * Paginates GET /v1/exercise_templates (max pageSize=100 per Hevy OpenAPI 3.0.0)
+ * so every routine exercise uses a real exercise_template_id from the connected account.
+ */
+export async function fetchLiveExerciseTemplates(session = getStoredSession(), config = loadOAuthConfig()) {
+  if (!session?.access_token) {
+    throw new Error("Live Hevy OAuth session not active.");
+  }
+  const all = [];
+  let page = 1;
+  let pageCount = 1;
+  const MAX_PAGES = 25;
+
+  while (page <= pageCount && page <= MAX_PAGES) {
+    const res = await fetch(
+      config.workerBaseUrl + "/api/hevy/v1/exercise_templates?page=" + page + "&pageSize=100",
+      { headers: { Authorization: "Bearer " + session.access_token } }
+    );
+    if (!res.ok) throw new Error("Hevy API /v1/exercise_templates returned HTTP " + res.status);
+    const data = await res.json();
+    if (Array.isArray(data.exercise_templates)) {
+      all.push(...data.exercise_templates);
+    }
+    pageCount = Number(data.page_count || 1);
+    page += 1;
+  }
+
+  return all;
+}
+
 export async function pushRoutineToHevy(routinePayload, session = getStoredSession(), config = loadOAuthConfig()) {
   if (!session?.access_token) {
     throw new Error("Connect your Hevy OAuth account first to push routines live.");
@@ -137,6 +167,8 @@ export async function pushRoutineToHevy(routinePayload, session = getStoredSessi
     body: JSON.stringify(routinePayload),
   });
   const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(data.error || "Hevy API /v1/routines returned HTTP " + res.status);
+  if (!res.ok) {
+    throw new Error(data.message || data.error || "Hevy API /v1/routines returned HTTP " + res.status);
+  }
   return data;
 }
