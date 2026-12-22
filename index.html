@@ -1,0 +1,275 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CornerMan AI — Boxing &amp; Strength Coach for Hevy</title>
+  <meta name="description" content="Built by an undefeated former pro boxer for the Hevy API. Analyze neuromuscular fatigue, guard push:pull balance, shoulder load, and generate periodized fight-camp routines." />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23181f2e'/%3E%3Cpath d='M8 22L13 10L17.5 18.5L21 12L24.5 22' stroke='%23ef4444' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round' fill='none'/%3E%3Ccircle cx='24.5' cy='10' r='2.5' fill='%23f59e0b'/%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="container topbar-inner">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 32 32" width="28" height="28" fill="none">
+            <rect width="32" height="32" rx="8" fill="#181f2e"/>
+            <path d="M8 22L13 10L17.5 18.5L21 12L24.5 22" stroke="#ef4444" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+            <circle cx="24.5" cy="10" r="2.5" fill="#f59e0b"/>
+          </svg>
+        </div>
+        <div>
+          <div class="brand-name">CornerMan AI</div>
+          <div class="brand-sub" data-i18n="brandSub">Boxing &amp; Strength Coach · Hevy API</div>
+        </div>
+      </div>
+
+      <div class="topbar-actions">
+        <span id="modeBadge" class="badge badge-demo">DEMO MODE</span>
+        <button id="langToggle" class="btn btn-ghost" type="button" aria-label="Switch language">ES / EN</button>
+        <button id="connectHevyBtn" class="btn btn-primary" type="button" data-i18n="connectHevy">Connect Hevy OAuth</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container main-grid">
+    <!-- Hero & Profile Switcher -->
+    <section class="hero card">
+      <div class="hero-copy">
+        <div class="eyebrow" data-i18n="eyebrow">HEVY LABS · BEST NICHE SOLUTION</div>
+        <h1 data-i18n="heroTitle">Train like a fighter. Protect your guard, shoulders &amp; CNS.</h1>
+        <p class="muted" data-i18n="heroDesc">
+          Strength apps count tonnage. Boxers need snap, scapular durability, and zero sparring interference. CornerMan AI reads your Hevy workouts, exposes hidden combat imbalances, and builds periodized Hevy routines—with full transparency and user approval before every write.
+        </p>
+      </div>
+
+      <div class="profile-switcher">
+        <label class="label-sm" data-i18n="selectDemo">Instant Interactive Demo Profile</label>
+        <div class="profile-pills" id="profilePills" role="tablist" aria-label="Demo Fighter Profiles"></div>
+      </div>
+    </section>
+
+    <!-- Combat Context Controls (Real-time Recalculation) -->
+    <section class="card controls-card">
+      <div class="section-head">
+        <div>
+          <h2 data-i18n="combatContextTitle">Combat Load Context (Last 7 Days)</h2>
+          <p class="muted small" data-i18n="combatContextSub">Adjust boxing workload to see real-time CNS readiness, shoulder stress &amp; routine adaptation.</p>
+        </div>
+        <span id="fighterMeta" class="meta-pill"></span>
+      </div>
+
+      <div class="sliders-grid">
+        <div class="slider-item">
+          <div class="slider-top">
+            <span data-i18n="sparringRounds">Sparring Rounds (7d)</span>
+            <strong id="valSparring" class="tabular">18 rds</strong>
+          </div>
+          <input id="inputSparring" type="range" min="0" max="30" step="1" value="18" />
+        </div>
+        <div class="slider-item">
+          <div class="slider-top">
+            <span data-i18n="heavyBag">Heavy Bag / Mitts (7d)</span>
+            <strong id="valBag" class="tabular">95 min</strong>
+          </div>
+          <input id="inputBag" type="range" min="0" max="180" step="5" value="95" />
+        </div>
+        <div class="slider-item">
+          <div class="slider-top">
+            <span data-i18n="nextSparring">Next Live Sparring</span>
+            <strong id="valNextSpar" class="tabular">22 h</strong>
+          </div>
+          <input id="inputNextSpar" type="range" min="6" max="96" step="2" value="22" />
+        </div>
+        <div class="slider-item">
+          <div class="slider-top">
+            <span data-i18n="daysToFight">Days to Fight / Peak</span>
+            <strong id="valDaysFight" class="tabular">14 d</strong>
+          </div>
+          <input id="inputDaysFight" type="range" min="2" max="90" step="1" value="14" />
+        </div>
+      </div>
+    </section>
+
+    <!-- Telemetry Dashboard -->
+    <section class="telemetry-grid">
+      <article class="card gauge-card">
+        <div class="kpi-label" data-i18n="cnsReadiness">Neuromuscular Readiness</div>
+        <div class="gauge-wrap">
+          <svg viewBox="0 0 140 140" class="gauge-svg" aria-hidden="true">
+            <circle cx="70" cy="70" r="56" class="gauge-track" />
+            <circle id="readinessArc" cx="70" cy="70" r="56" class="gauge-fill" stroke-dasharray="351.86" stroke-dashoffset="140" />
+          </svg>
+          <div class="gauge-center">
+            <span id="readinessValue" class="gauge-num tabular">--</span>
+            <span class="gauge-unit">/ 100</span>
+          </div>
+        </div>
+        <div id="readinessTag" class="status-pill">--</div>
+      </article>
+
+      <article class="card kpi-card">
+        <div class="kpi-label" data-i18n="guardBalance">Push : Pull Guard Ratio</div>
+        <div id="guardRatioVal" class="kpi-big tabular">--</div>
+        <div class="bar-track"><div id="guardBar" class="bar-fill"></div></div>
+        <p id="guardCaption" class="muted small"></p>
+      </article>
+
+      <article class="card kpi-card">
+        <div class="kpi-label" data-i18n="shoulderLoad">Anterior Shoulder &amp; Rotator Load</div>
+        <div id="shoulderVal" class="kpi-big tabular">--</div>
+        <div class="bar-track"><div id="shoulderBar" class="bar-fill"></div></div>
+        <p id="shoulderCaption" class="muted small"></p>
+      </article>
+
+      <article class="card kpi-card">
+        <div class="kpi-label" data-i18n="corePosterior">Rotational Core &amp; Posterior Chain</div>
+        <div id="coreVal" class="kpi-big tabular">--</div>
+        <div class="bar-track"><div id="coreBar" class="bar-fill"></div></div>
+        <p id="coreCaption" class="muted small"></p>
+      </article>
+    </section>
+
+    <!-- Two-column Main Workspace -->
+    <div class="workspace-grid">
+      <!-- Left: Coach Reasoning + Recent Hevy Workouts -->
+      <div class="col-stack">
+        <section class="card">
+          <div class="section-head">
+            <div>
+              <h2 data-i18n="coachReasoning">CornerMan Reasoning &amp; Decisions</h2>
+              <p class="muted small" data-i18n="coachReasoningSub">Transparent combat S&amp;C diagnostics derived directly from Hevy sets, RPE &amp; boxing load.</p>
+            </div>
+          </div>
+          <div id="insightsList" class="insights-list"></div>
+
+          <div class="honest-box">
+            <strong data-i18n="honestTitle">What Hevy data cannot see (you stay in control):</strong>
+            <p class="muted small" data-i18n="honestDesc">
+              API logs do not measure sleep debt, weight-cut dehydration, or head impact from sparring. Always override intensity downward if you feel dizzy, under-recovered, or joint-sharp pain.
+            </p>
+          </div>
+        </section>
+
+        <section class="card">
+          <div class="section-head">
+            <div>
+              <h2 data-i18n="recentWorkouts">Synced Hevy Workouts (7d)</h2>
+              <p class="muted small" id="workoutTotals">--</p>
+            </div>
+          </div>
+          <div id="workoutsList" class="workouts-list"></div>
+        </section>
+      </div>
+
+      <!-- Right: Periodized Routine Builder & Hevy API v1 Exporter -->
+      <section class="card routine-card">
+        <div class="section-head">
+          <div>
+            <h2 data-i18n="routineBuilder">Periodized Fight-Camp Routine Builder</h2>
+            <p class="muted small" data-i18n="routineBuilderSub">Auto-adapts to your fatigue &amp; guard imbalances. Exports strict Hevy API v1 <code>POST /v1/routines</code> JSON.</p>
+          </div>
+        </div>
+
+        <div class="builder-controls">
+          <label class="field">
+            <span class="label-sm" data-i18n="campPhase">Training Phase</span>
+            <select id="selectPhase">
+              <option value="auto" data-i18n="phaseAuto">Auto-Recommended by CornerMan</option>
+              <option value="base_strength" data-i18n="phaseBase">Off-Camp Base Strength &amp; Torque</option>
+              <option value="fight_camp_power" data-i18n="phaseCamp">Fight Camp Power &amp; Guard Armor</option>
+              <option value="sparring_week" data-i18n="phaseSpar">Sparring-Safe Neural Primer</option>
+              <option value="fight_week_taper" data-i18n="phaseTaper">Fight Week Speed Taper</option>
+            </select>
+          </label>
+
+          <label class="field">
+            <span class="label-sm" data-i18n="equipment">Equipment Access</span>
+            <select id="selectEquipment">
+              <option value="full_gym" data-i18n="eqFull">Full Strength Gym</option>
+              <option value="boxing_gym" data-i18n="eqBoxing">Boxing Club (DBs + Med Ball + Bands)</option>
+              <option value="home_minimal" data-i18n="eqHome">Home / Travel (Bands + Bodyweight)</option>
+            </select>
+          </label>
+        </div>
+
+        <div id="routineHeader" class="routine-banner"></div>
+        <div id="routineExercises" class="routine-exercises"></div>
+
+        <div class="routine-actions">
+          <button id="pushHevyBtn" class="btn btn-primary" type="button" data-i18n="pushToHevy">Preview &amp; Push to Hevy</button>
+          <button id="copyJsonBtn" class="btn btn-secondary" type="button" data-i18n="copyJson">Copy Hevy API JSON</button>
+          <button id="downloadJsonBtn" class="btn btn-ghost" type="button" data-i18n="downloadJson">Download JSON</button>
+        </div>
+
+        <details class="json-drawer">
+          <summary data-i18n="inspectPayload">Inspect live <code>POST /v1/routines</code> payload (OpenAPI 3.0.0)</summary>
+          <pre id="jsonPreview" class="code-block"></pre>
+        </details>
+      </section>
+    </div>
+  </main>
+
+  <footer class="footer container">
+    <span>CornerMan AI · Hevy Labs 2026–2027 · Zero secrets in browser · 100% user-controlled writes</span>
+    <span id="toastRegion" class="toast" role="status" aria-live="polite"></span>
+  </footer>
+
+  <!-- OAuth Connect Modal -->
+  <dialog id="oauthModal" class="modal">
+    <div class="modal-box">
+      <div class="modal-head">
+        <h3 data-i18n="oauthTitle">Connect Hevy Account (OAuth 2.0)</h3>
+        <button id="closeOauthModal" class="btn btn-ghost btn-sm" type="button" aria-label="Close">✕</button>
+      </div>
+      <p class="muted small" data-i18n="oauthDesc">
+        Uses official Hevy OAuth 2.0 (<code>hevy.com/oauth/authorize</code>). Your <code>client_secret</code> stays strictly on the Cloudflare Worker backend—never in this browser.
+      </p>
+
+      <div class="scopes-box">
+        <span class="label-sm" data-i18n="oauthScopes">Requested Minimum Scopes</span>
+        <div class="scope-chips">
+          <code>read-workout</code>
+          <code>read-routine</code>
+          <code>modify-routine</code>
+          <code>read-exercise</code>
+        </div>
+      </div>
+
+      <form id="oauthForm" class="modal-form">
+        <label class="field">
+          <span class="label-sm">Hevy OAuth Client ID (public)</span>
+          <input id="oauthClientId" type="text" readonly autocomplete="off" />
+        </label>
+        <label class="field">
+          <span class="label-sm">Redirect URI (register in developers.hevy.com)</span>
+          <input id="oauthRedirectUri" type="url" readonly />
+        </label>
+
+        <div class="modal-actions">
+          <button type="submit" class="btn btn-primary" data-i18n="oauthStart">Authorize with Hevy</button>
+          <button id="stayDemoBtn" type="button" class="btn btn-secondary" data-i18n="stayDemo">Continue in Demo Mode</button>
+        </div>
+      </form>
+    </div>
+  </dialog>
+
+  <!-- Confirm Push Modal (Human-in-the-loop) -->
+  <dialog id="confirmPushModal" class="modal">
+    <div class="modal-box">
+      <div class="modal-head">
+        <h3 data-i18n="confirmTitle">Confirm Routine Write to Hevy</h3>
+        <button id="closeConfirmModal" class="btn btn-ghost btn-sm" type="button" aria-label="Close">✕</button>
+      </div>
+      <p id="confirmSummary" class="muted small"></p>
+      <div class="modal-actions">
+        <button id="confirmPushExecute" class="btn btn-primary" type="button" data-i18n="confirmExecute">Confirm &amp; Send POST /v1/routines</button>
+        <button id="cancelPushBtn" class="btn btn-secondary" type="button" data-i18n="cancel">Cancel</button>
+      </div>
+    </div>
+  </dialog>
+
+  <script type="module" src="/app.js"></script>
+</body>
+</html>
